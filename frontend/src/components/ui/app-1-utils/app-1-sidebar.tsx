@@ -9,7 +9,6 @@ import {
   Settings,
   ShieldCheck,
   Ticket,
-  UserCheck,
   Users,
 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
@@ -49,10 +48,9 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: "Proyectos & Equipo",
+    label: "Proyectos",
     items: [
       { to: "/projects", label: "Proyectos", icon: FolderKanban },
-      { to: "/team", label: "Equipo", icon: UserCheck },
     ],
   },
   {

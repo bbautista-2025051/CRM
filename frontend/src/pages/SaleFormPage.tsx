@@ -3,10 +3,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Handshake, ArrowLeft, Ticket } from 'lucide-react';
+import { Handshake, ArrowLeft, Plus, Ticket } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Field, Input, Select, Textarea } from '@/components/ui/Input';
+import { Field, Input, Select, Textarea, Checkbox } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
+import { InlineCompanyCreate } from '@/components/sales/InlineCompanyCreate';
+import { InlineClientCreate } from '@/components/sales/InlineClientCreate';
 import { useToast } from '@/providers/ToastProvider';
 import { useAuth } from '@/providers/AuthProvider';
 import {
@@ -14,7 +16,7 @@ import {
   useCompanyOptions,
   useUserOptions,
 } from '@/hooks/queries';
-import { salesApi, unwrap } from '@/lib/endpoints';
+import { salesApi, ticketsApi, unwrap } from '@/lib/endpoints';
 import { ApiError } from '@/lib/api';
 import { isAdmin } from '@/lib/permissions';
 import { todayISO } from '@/lib/format';
@@ -24,7 +26,7 @@ import {
   saleFormSchema,
   type SaleFormValues,
 } from '@/lib/validation';
-import type { Sale } from '@/types';
+import type { Client, Company, Sale } from '@/types';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
 const defaults = (
@@ -44,6 +46,8 @@ const defaults = (
   currency: sale?.currency ?? 'GTQ',
   status: sale?.status ?? 'PENDING',
   notes: sale?.notes ?? '',
+  createTicket: sale?.hasTicket ?? true,
+  ticketAssigneeId: '',
 });
 
 export const SaleFormPage = () => {
@@ -59,6 +63,8 @@ export const SaleFormPage = () => {
   const formId = useId().replace(/:/g, '');
   const [formError, setFormError] = useState<string | null>(null);
   const [loadedSale, setLoadedSale] = useState<Sale | null>(null);
+  const [inlineCompanyOpen, setInlineCompanyOpen] = useState(false);
+  const [inlineClientOpen, setInlineClientOpen] = useState(false);
   const saleId = id;
   const editing = Boolean(saleId);
   const admin = isAdmin(user?.role);
@@ -78,13 +84,22 @@ export const SaleFormPage = () => {
 
   const companyId = watch('companyId');
   const opportunityId = watch('opportunityId');
+  const createTicket = watch('createTicket');
   const selectedOpportunityId = opportunityId;
 
   const companies = useCompanyOptions('', true);
   const clients = useClientOptions({ companyId: companyId || undefined }, true);
   const users = useUserOptions(admin);
+  const ticketAssignees = useQuery({
+    queryKey: ['tickets', 'assignees'],
+    queryFn: async () => unwrap(await ticketsApi.assignees()),
+    enabled: !editing,
+    staleTime: 60_000,
+  });
 
   useEffect(() => {
+    setInlineCompanyOpen(false);
+    setInlineClientOpen(false);
     if (saleId) {
       void salesApi.get(saleId).then((response) => {
         const sale = unwrap(response);
@@ -128,6 +143,10 @@ export const SaleFormPage = () => {
           ...common,
           opportunityName: values.opportunityName.trim(),
           ownerId: values.ownerId || user?.id,
+          createTicket: values.createTicket,
+          ...(values.createTicket
+            ? { ticketAssigneeId: values.ticketAssigneeId }
+            : {}),
         }),
       );
     },
@@ -153,8 +172,24 @@ export const SaleFormPage = () => {
   const companyOptions = companies.data ?? [];
   const clientOptions = clients.data ?? [];
   const userOptions = users.data?.data ?? [];
+  const assigneeOptions = ticketAssignees.data ?? [];
   const linkedOpportunity = editing ? (loadedSale?.opportunity ?? null) : null;
   const opportunityLocked = Boolean(editing && linkedOpportunity);
+  const selectedCompany = companyOptions.find((company) => company.id === companyId);
+
+  const onCompanyCreated = (company: Company) => {
+    setValue('companyId', company.id, { shouldDirty: true, shouldValidate: true });
+    setValue('clientId', '', { shouldDirty: true, shouldValidate: true });
+    setInlineCompanyOpen(false);
+  };
+
+  const onClientCreated = (client: Client) => {
+    if (client.companyId) {
+      setValue('companyId', client.companyId, { shouldDirty: true, shouldValidate: true });
+    }
+    setValue('clientId', client.id, { shouldDirty: true, shouldValidate: true });
+    setInlineClientOpen(false);
+  };
 
   const syncedClientRef = useRef<string | null>(null);
   useEffect(() => {
@@ -185,7 +220,7 @@ export const SaleFormPage = () => {
           <p className="mt-1 text-[13px] leading-6 text-muted">
             {editing
               ? 'Actualiza los datos de la venta. Las ventas confirmadas requieren permisos de administrador.'
-              : 'Registra una venta indicando el nombre de la oportunidad ganada, el cliente y el importe.'}
+              : 'Registra una venta indicando el nombre de la oportunidad ganada, el cliente y el importe. Si la empresa o el cliente no existen, puedes crearlos aquí mismo.'}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -265,12 +300,31 @@ export const SaleFormPage = () => {
                 </option>
               ))}
             </Select>
+            {!opportunityLocked && !inlineCompanyOpen ? (
+              <div className="mt-2">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    setInlineClientOpen(false);
+                    setInlineCompanyOpen(true);
+                  }}
+                  leftIcon={<Plus className="h-3.5 w-3.5" />}
+                >
+                  Crear empresa
+                </Button>
+              </div>
+            ) : null}
           </Field>
           <Field
             label="Cliente"
             htmlFor="sale-client"
             error={errors.clientId?.message}
-            hint="Obligatorio para registrar la venta."
+            hint={
+              companyId
+                ? 'Se muestran los clientes relacionados a la empresa seleccionada.'
+                : 'Obligatorio para registrar la venta.'
+            }
             required={!editing}
           >
             <Select
@@ -293,7 +347,42 @@ export const SaleFormPage = () => {
                 </option>
               ))}
             </Select>
+            {!opportunityLocked && !inlineClientOpen ? (
+              <div className="mt-2">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    setInlineCompanyOpen(false);
+                    setInlineClientOpen(true);
+                  }}
+                  leftIcon={<Plus className="h-3.5 w-3.5" />}
+                >
+                  Crear cliente
+                </Button>
+              </div>
+            ) : null}
           </Field>
+          {inlineCompanyOpen ? (
+            <div className="sm:col-span-2">
+              <InlineCompanyCreate
+                open={inlineCompanyOpen}
+                onClose={() => setInlineCompanyOpen(false)}
+                onCreated={onCompanyCreated}
+              />
+            </div>
+          ) : null}
+          {inlineClientOpen ? (
+            <div className="sm:col-span-2">
+              <InlineClientCreate
+                open={inlineClientOpen}
+                onClose={() => setInlineClientOpen(false)}
+                onCreated={onClientCreated}
+                companyId={companyId || undefined}
+                companyName={selectedCompany?.name}
+              />
+            </div>
+          ) : null}
           <Field label="Fecha de venta" htmlFor="sale-date" error={errors.saleDate?.message} required>
             <Input
               id="sale-date"
@@ -369,16 +458,57 @@ export const SaleFormPage = () => {
           />
         </Field>
 
-        <div className="flex items-start gap-3 rounded-xl border border-line bg-elevated/20 p-4">
-          <Ticket className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-          <div>
-            <p className="text-sm font-semibold text-ink">Ticket</p>
-            <p className="mt-0.5 text-xs text-muted">
-              {loadedSale?.ticketNumber
-                ? `Este proyecto tiene asignado el ticket ${loadedSale.ticketNumber}. El número se genera automáticamente.`
-                : 'El número de ticket se asignará automáticamente al guardar la venta, siguiendo el consecutivo de proyectos.'}
-            </p>
+        <div className="space-y-4 rounded-xl border border-line bg-elevated/20 p-4">
+          <div className="flex items-start gap-3">
+            <Ticket className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+            <div>
+              <p className="text-sm font-semibold text-ink">Ticket</p>
+              <p className="mt-0.5 text-xs text-muted">
+                {editing
+                  ? 'El ticket se genera al crear la venta. Puedes agregar más tickets desde el detalle de la venta.'
+                  : 'Elige si esta venta debe generar un ticket. Si lo creas, debes asignarlo a una persona.'}
+              </p>
+            </div>
           </div>
+
+          {!editing ? (
+            <>
+              <Checkbox
+                label="Crear ticket para esta venta"
+                hint="Si lo desactivas, la venta se guarda sin ticket."
+                {...register('createTicket')}
+              />
+              {createTicket ? (
+                <Field
+                  label="Responsable del ticket"
+                  htmlFor="sale-ticket-assignee"
+                  error={errors.ticketAssigneeId?.message}
+                  hint="Obligatorio: la persona que dará seguimiento al ticket."
+                  required
+                >
+                  <Select
+                    id="sale-ticket-assignee"
+                    invalid={Boolean(errors.ticketAssigneeId)}
+                    {...register('ticketAssigneeId')}
+                  >
+                    <option value="">Selecciona un responsable</option>
+                    {assigneeOptions.map((assignee) => (
+                      <option key={assignee.id} value={assignee.id}>
+                        {assignee.name}
+                        {assignee.email ? ` · ${assignee.email}` : ''}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+            </>
+          ) : loadedSale?.ticketNumber ? (
+            <p className="text-xs text-muted">
+              Ticket actual: <span className="font-mono font-medium text-ink">{loadedSale.ticketNumber}</span>
+            </p>
+          ) : (
+            <p className="text-xs text-muted">Esta venta no tiene ticket.</p>
+          )}
         </div>
       </form>
     </div>

@@ -7,6 +7,7 @@ import { BadRequestError, ForbiddenError, NotFoundError } from '../../utils/erro
 const saleFileSelect = {
   id: true,
   saleId: true,
+  ticketId: true,
   commentId: true,
   originalName: true,
   storedName: true,
@@ -46,13 +47,14 @@ const findSale = async (saleId: string) => {
   return sale;
 };
 
-export const listSaleComments = async (saleId: string) => {
+export const listSaleComments = async (saleId: string, ticketId?: string | null) => {
   const sale = await findSale(saleId);
   const linkedProjectId = sale.opportunity?.project?.id;
+  const onlyTicket = ticketId !== undefined;
 
   const [saleComments, projectComments] = await Promise.all([
     prisma.saleComment.findMany({
-      where: { saleId },
+      where: { saleId, ...(onlyTicket ? { ticketId } : {}) },
       orderBy: { createdAt: 'desc' },
       include: {
         author: { select: { id: true, name: true, avatarUrl: true } },
@@ -71,7 +73,9 @@ export const listSaleComments = async (saleId: string) => {
       : Promise.resolve([]),
   ]);
 
-  if (!projectComments.length) {
+  // La conversación de un ticket es independiente: no se mezclan los
+  // comentarios del proyecto vinculado a la venta.
+  if (onlyTicket || !projectComments.length) {
     return saleComments;
   }
 
@@ -94,6 +98,7 @@ export const createSaleComment = async (
   body: string,
   fileIds: string[],
   actor: User,
+  ticketId?: string,
 ) => {
   const sale = await findSale(saleId);
 
@@ -102,14 +107,34 @@ export const createSaleComment = async (
   }
 
   const comment = await prisma.$transaction(async (tx) => {
+    const ticket = ticketId
+      ? await tx.ticket.findFirst({ where: { id: ticketId, saleId }, select: { id: true } })
+      : null;
+    if (ticketId && !ticket) {
+      throw new BadRequestError('El ticket no existe o no pertenece a esta venta');
+    }
+
     const created = await tx.saleComment.create({
-      data: { saleId, authorId: actor.id, body },
+      data: { saleId, ticketId: ticket?.id ?? null, authorId: actor.id, body },
     });
+
+    // Si la venta pertenece a un proyecto, se replica el comentario en el
+    // proyecto para que lo vean todos desde cualquier caja del mismo proyecto.
+    if (sale.opportunity?.project?.id) {
+      await tx.projectComment.create({
+        data: {
+          projectId: sale.opportunity.project.id,
+          authorId: actor.id,
+          body,
+        },
+      });
+    }
 
     if (fileIds.length) {
       const attached = await tx.saleFile.updateMany({
         where: {
           saleId,
+          ticketId: ticket?.id ?? null,
           commentId: null,
           id: { in: fileIds },
         },
@@ -153,8 +178,17 @@ export const uploadSaleFile = async (
     data: Buffer;
   },
   actor: User,
+  ticketId?: string,
 ) => {
   const sale = await findSale(saleId);
+
+  if (ticketId) {
+    const ticket = await prisma.ticket.findFirst({
+      where: { id: ticketId, saleId },
+      select: { id: true },
+    });
+    if (!ticket) throw new BadRequestError('El ticket no existe o no pertenece a esta venta');
+  }
 
   // Validar que el archivo no esté corrupto y coincida con su tipo declarado.
   validateFileIntegrity(file.data, file.mimeType, file.originalName);
@@ -162,6 +196,7 @@ export const uploadSaleFile = async (
   const created = await prisma.saleFile.create({
     data: {
       saleId,
+      ticketId: ticketId ?? null,
       originalName: file.originalName,
       storedName: file.storedName,
       mimeType: file.mimeType || 'application/octet-stream',

@@ -32,6 +32,8 @@ const envSchema = z.object({
   COOKIE_SECURE: booleanFromEnv,
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
   GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
+  TELEGRAM_BOT_TOKEN: z.string().optional().default(''),
+  TELEGRAM_WEBHOOK_SECRET: z.string().optional().default(''),
   UPLOAD_DIR: z.string().default('uploads'),
   MAX_AVATAR_SIZE_MB: z.coerce.number().int().min(1).max(10).default(2),
   DEFAULT_CURRENCY: z
@@ -81,6 +83,7 @@ export const env = {
   ),
   cookieSecure: raw.COOKIE_SECURE || isProduction,
   googleEnabled: Boolean(raw.GOOGLE_CLIENT_ID),
+  telegramEnabled: Boolean(raw.TELEGRAM_BOT_TOKEN),
   uploadDir: path.resolve(process.cwd(), raw.UPLOAD_DIR),
   maxAvatarBytes: raw.MAX_AVATAR_SIZE_MB * 1024 * 1024,
   sessionTtlMs: raw.SESSION_TTL_HOURS * 60 * 60 * 1000,

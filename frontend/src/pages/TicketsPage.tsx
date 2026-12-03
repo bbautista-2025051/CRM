@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
   Clock3,
   Eye,
   MoreHorizontal,
   Ticket,
+  Trash2,
   Wallet,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '@/providers/AuthProvider';
+import { useConfirm } from '@/providers/ConfirmProvider';
+import { useToast } from '@/providers/ToastProvider';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
@@ -18,7 +21,8 @@ import {
   useCompanyOptions,
   useUserOptions,
 } from '@/hooks/queries';
-import { salesApi } from '@/lib/endpoints';
+import { ticketsApi } from '@/lib/endpoints';
+import { ApiError } from '@/lib/api';
 import { formatDate, formatMoney, formatNumber } from '@/lib/format';
 
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -33,7 +37,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Dropdown, DropdownItem, DropdownSeparator } from '@/components/ui/Dropdown';
-import type { Sale, TicketStage } from '@/types';
+import type { Ticket as TicketRecord, TicketStage } from '@/types';
 
 const STAGE_LABELS: Record<TicketStage, string> = {
   IN_PROGRESS: 'Progreso',
@@ -56,6 +60,9 @@ const TicketStageBadge = ({ stage }: { stage: TicketStage | null }) => (
 export const TicketsPage = () => {
   usePageTitle('Tickets');
   const { user } = useAuth();
+  const { confirm } = useConfirm();
+  const { success, error: toastError } = useToast();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const companies = useCompanyOptions('', true);
   const clients = useClientOptions({}, true);
@@ -91,12 +98,11 @@ export const TicketsPage = () => {
       },
     ],
     queryFn: () =>
-      salesApi.list({
+      ticketsApi.list({
         page,
         pageSize: 15,
         search: debouncedSearch || undefined,
-        hasTicket: true,
-        ticketStage: stage || undefined,
+        stage: stage || undefined,
         companyId: companyId || undefined,
         clientId: clientId || undefined,
         ownerId: ownerId || undefined,
@@ -106,6 +112,40 @@ export const TicketsPage = () => {
         sortOrder: 'desc',
       }),
   });
+
+  const deleteTicket = useMutation({
+    mutationFn: (ticket: TicketRecord) => ticketsApi.remove(ticket.id),
+    onSuccess: () => {
+      success('Ticket eliminado', 'El ticket se eliminó correctamente.');
+      void queryClient.invalidateQueries({ queryKey: ['sales', 'tickets'] });
+      void queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales'] });
+    },
+    onError: (error) => {
+      toastError(
+        'No se pudo eliminar el ticket',
+        error instanceof ApiError ? error.message : 'Inténtalo de nuevo.',
+      );
+    },
+  });
+
+  const canManageTicket = (ticket: TicketRecord) =>
+    user?.role === 'ADMIN' ||
+    user?.role === 'GERENTE' ||
+    user?.role === 'OPERACIONES' ||
+    ticket.sale?.owner?.id === user?.id;
+
+  const onDeleteTicket = async (ticket: TicketRecord) => {
+    const accepted = await confirm({
+      title: `Eliminar el ticket ${ticket.ticketNumber}`,
+      description:
+        'El ticket se eliminará. Sus comentarios y archivos se conservarán en el historial de la venta. Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar ticket',
+      cancelLabel: 'Volver',
+      variant: 'danger',
+    });
+    if (accepted) deleteTicket.mutate(ticket);
+  };
 
   const clearFilters = () => {
     setSearch('');
@@ -129,13 +169,13 @@ export const TicketsPage = () => {
       dateTo,
   );
 
-  const openTicket = (sale: Sale) => navigate(`/tickets/${sale.id}`);
+  const openTicket = (ticket: TicketRecord) => navigate(`/tickets/${ticket.id}`);
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Tickets"
-        description="Consulta los tickets generados desde las ventas, filtra por su número, cliente, empresa o etapa y da seguimiento a cada caso."
+        description="Consulta todos los tickets de tus ventas, filtra por número, cliente, empresa o etapa y da seguimiento a cada caso. Una venta puede tener varios tickets."
         actions={
           <Button
             variant="secondary"
@@ -244,7 +284,7 @@ export const TicketsPage = () => {
             description={
               hasFilters
                 ? 'Prueba con otros filtros o limpia la búsqueda.'
-                : 'Los tickets aparecen aquí cuando registras una venta con la opción Ticket en Sí.'
+                : 'Los tickets aparecen aquí al registrar una venta. Puedes crear tickets adicionales desde el detalle de cada ticket.'
             }
             action={
               hasFilters ? (
@@ -280,50 +320,56 @@ export const TicketsPage = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {tickets.map((sale: Sale) => (
+                  {tickets.map((ticket: TicketRecord) => (
                     <tr
-                      key={sale.id}
-                      onClick={() => openTicket(sale)}
+                      key={ticket.id}
+                      onClick={() => openTicket(ticket)}
                       className="cursor-pointer transition-colors hover:bg-elevated/50"
                     >
                       <td>
                         <div className="min-w-0 max-w-[220px]">
                           <span className="block truncate text-sm font-semibold text-brand-strong hover:underline dark:text-brand">
-                            {sale.opportunity?.name ?? sale.saleNumber}
+                            {ticket.ticketNumber}
                           </span>
-                          <span className="mt-0.5 block font-mono text-[11px] text-muted">
-                            {sale.saleNumber}
+                          <span className="mt-0.5 block truncate text-xs text-muted">
+                            {ticket.sale?.opportunity?.name ?? ticket.sale?.saleNumber ?? '—'}
                           </span>
                         </div>
                       </td>
                       <td>
                         <div className="min-w-0 max-w-[230px]">
                           <p className="truncate font-medium text-ink">
-                            {sale.client
-                              ? `${sale.client.firstName} ${sale.client.lastName}`
+                            {ticket.sale?.client
+                              ? `${ticket.sale.client.firstName} ${ticket.sale.client.lastName}`
                               : 'Sin cliente'}
                           </p>
                           <p className="truncate text-xs text-muted">
-                            {sale.company?.name ?? 'Sin empresa'}
+                            {ticket.sale?.company?.name ?? 'Sin empresa'}
                           </p>
                         </div>
                       </td>
                       <td>
                         <span className="inline-flex items-center gap-2 text-xs text-muted">
-                          {sale.owner ? (
-                            <Avatar name={sale.owner.name} size="xs" />
+                          {ticket.assignee || ticket.sale?.owner ? (
+                            <Avatar
+                              name={(ticket.assignee ?? ticket.sale?.owner)!.name}
+                              src={(ticket.assignee ?? ticket.sale?.owner)?.avatarUrl}
+                              size="xs"
+                            />
                           ) : null}
-                          {sale.owner?.name ?? '—'}
+                          {ticket.assignee?.name ?? ticket.sale?.owner?.name ?? '—'}
                         </span>
                       </td>
                       <td>
-                        <TicketStageBadge stage={sale.ticketStage} />
+                        <TicketStageBadge stage={ticket.stage} />
                       </td>
                       <td className="whitespace-nowrap text-xs text-muted">
-                        {formatDate(sale.saleDate)}
+                        {ticket.sale?.saleDate ? formatDate(ticket.sale.saleDate) : '—'}
                       </td>
                       <td className="whitespace-nowrap text-right font-medium text-ink">
-                        {formatMoney(sale.amount, sale.currency)}
+                        {ticket.sale
+                          ? formatMoney(ticket.sale.amount, ticket.sale.currency)
+                          : '—'}
                       </td>
                       <td className="text-right">
                         <Dropdown
@@ -335,9 +381,7 @@ export const TicketsPage = () => {
                                 toggle();
                               }}
                               className="focus-ring rounded-lg p-1.5 text-muted transition hover:bg-elevated hover:text-ink"
-                              aria-label={`Acciones para el ticket ${
-                                sale.ticketNumber ?? sale.saleNumber
-                              }`}
+                              aria-label={`Acciones para el ticket ${ticket.ticketNumber}`}
                             >
                               <MoreHorizontal className="h-4 w-4" />
                             </button>
@@ -350,7 +394,7 @@ export const TicketsPage = () => {
                                 onClick={(event) => {
                                   event?.stopPropagation();
                                   close();
-                                  openTicket(sale);
+                                  openTicket(ticket);
                                 }}
                               >
                                 Ver ticket
@@ -360,7 +404,7 @@ export const TicketsPage = () => {
                                 onClick={(event) => {
                                   event?.stopPropagation();
                                   close();
-                                  navigate(`/negocio/venta/${sale.id}`);
+                                  navigate(`/negocio/venta/${ticket.saleId}`);
                                 }}
                               >
                                 Ver venta
@@ -396,6 +440,23 @@ export const TicketsPage = () => {
                               >
                                 Filtrar rechazadas
                               </DropdownItem>
+                              {canManageTicket(ticket) ? (
+                                <>
+                                  <DropdownSeparator />
+                                  <DropdownItem
+                                    danger
+                                    disabled={deleteTicket.isPending}
+                                    icon={<Trash2 className="h-4 w-4" />}
+                                    onClick={(event) => {
+                                      event?.stopPropagation();
+                                      close();
+                                      void onDeleteTicket(ticket);
+                                    }}
+                                  >
+                                    Eliminar ticket
+                                  </DropdownItem>
+                                </>
+                              ) : null}
                             </>
                           )}
                         </Dropdown>

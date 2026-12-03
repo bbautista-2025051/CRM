@@ -57,6 +57,7 @@ export type LoginValues = z.infer<typeof loginSchema>;
 
 export const profileSchema = z.object({
   name: requiredText('El nombre', 120, 2),
+  phone: z.string().trim().max(40),
 });
 export type ProfileValues = z.infer<typeof profileSchema>;
 
@@ -129,7 +130,7 @@ export const opportunityFormSchema = z.object({
 });
 export type OpportunityFormValues = z.infer<typeof opportunityFormSchema>;
 
-export const saleFormSchema = z.object({
+const saleFormBase = z.object({
   opportunityId: z.string(),
   opportunityName: requiredText('La oportunidad ganada', 180, 2),
   clientId: z.string(),
@@ -144,10 +145,20 @@ export const saleFormSchema = z.object({
     .regex(/^[A-Z]{3}$/, 'La moneda debe ser un código ISO de 3 letras'),
   status: z.enum(['PENDING', 'CONFIRMED', 'CANCELLED']),
   notes: z.string().trim().max(10000),
+  createTicket: z.boolean(),
+  ticketAssigneeId: z.string(),
 });
-export type SaleFormValues = z.infer<typeof saleFormSchema>;
 
-export const saleEditFormSchema = saleFormSchema.extend({
+export const saleFormSchema = saleFormBase.refine(
+  (data) => !data.createTicket || data.ticketAssigneeId.length > 0,
+  {
+    message: 'Selecciona un responsable para el ticket',
+    path: ['ticketAssigneeId'],
+  },
+);
+export type SaleFormValues = z.infer<typeof saleFormBase>;
+
+export const saleEditFormSchema = saleFormBase.extend({
   opportunityName: z.string().trim().max(180),
 });
 
@@ -190,6 +201,7 @@ export type TaskFormValues = z.infer<typeof taskFormSchema>;
 export const userCreateSchema = z.object({
   name: requiredText('El nombre', 120, 2),
   email: emailField,
+  phone: z.string().trim().max(40).optional().default(''),
   password: passwordField,
   role: z.enum(['ADMIN', 'VENDEDOR', 'PREVENTA', 'GERENTE', 'OPERACIONES', 'PROGRAMADOR', 'SUPERVISOR']),
   status: z.enum(['ACTIVE', 'INACTIVE']),
@@ -200,6 +212,7 @@ export type UserCreateValues = z.infer<typeof userCreateSchema>;
 export const userEditSchema = z.object({
   name: requiredText('El nombre', 120, 2),
   email: emailField,
+  phone: z.string().trim().max(40),
   role: z.enum(['ADMIN', 'VENDEDOR', 'PREVENTA', 'GERENTE', 'OPERACIONES', 'PROGRAMADOR', 'SUPERVISOR']),
   status: z.enum(['ACTIVE', 'INACTIVE']),
 });

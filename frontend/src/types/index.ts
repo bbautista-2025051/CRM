@@ -26,9 +26,11 @@ export interface PublicUser {
   role: Role;
   status: UserStatus;
   avatarUrl: string | null;
+  phone: string | null;
   themePreference: ThemePreference;
   mustChangePassword: boolean;
   googleLinked: boolean;
+  telegramLinked: boolean;
   hasPassword: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -177,6 +179,7 @@ export interface OpportunityFile {
 export interface SaleComment {
   id: string;
   saleId: string;
+  ticketId?: string | null;
   authorId: string | null;
   body: string;
   createdAt: string;
@@ -188,6 +191,7 @@ export interface SaleComment {
 export interface SaleFile {
   id: string;
   saleId: string;
+  ticketId?: string | null;
   commentId: string | null;
   originalName: string;
   storedName: string;
@@ -240,6 +244,31 @@ export interface Sale {
   owner?: { id: string; name: string; email?: string; avatarUrl?: string | null };
   comments?: SaleComment[];
   files?: SaleFile[];
+  tickets?: Ticket[];
+}
+
+export interface TicketAssignee {
+  id: string;
+  name: string;
+  email?: string;
+  role?: Role;
+  avatarUrl?: string | null;
+}
+
+export interface Ticket {
+  id: string;
+  saleId: string;
+  assigneeId: string;
+  ticketNumber: string;
+  stage: TicketStage;
+  createdAt: string;
+  updatedAt: string;
+  assignee?: TicketAssignee | null;
+  sale?: Sale;
+}
+
+export interface TicketDetail extends Ticket {
+  sale: Sale & { tickets: Ticket[] };
 }
 
 export interface SalesSummary {
@@ -444,6 +473,14 @@ export interface ProfileResponse {
   googleEnabled: boolean;
   googleClientId: string | null;
   session: { expiresAt: string; rememberMe: boolean };
+}
+
+export interface TelegramStatus {
+  enabled: boolean;
+  botUsername: string | null;
+  phone: string | null;
+  linked: boolean;
+  linkedAt: string | null;
 }
 
 export interface UserSession {

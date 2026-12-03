@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Evita que la "navegación por cursor" del navegador (F7) muestre una línea de
+   texto sobre elementos no editables. Los campos reales conservan su cursor. */
+html {
+  caret-color: transparent;
+}
+
+input,
+textarea,
+select,
+[contenteditable='true'] {
+  caret-color: auto;
+}
+
 :root {
   --background: 0 0% 100%;
   --foreground: 224 71.4% 4.1%;

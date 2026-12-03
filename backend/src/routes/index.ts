@@ -5,12 +5,14 @@ import { companiesRouter } from '../modules/companies/companies.routes';
 import { clientsRouter } from '../modules/clients/clients.routes';
 import { opportunitiesRouter } from '../modules/opportunities/opportunities.routes';
 import { salesRouter } from '../modules/sales/sales.routes';
+import { ticketsRouter } from '../modules/tickets/tickets.routes';
 import { dashboardRouter } from '../modules/dashboard/dashboard.routes';
 import { settingsRouter } from '../modules/settings/settings.routes';
 import { activityRouter } from '../modules/activity/activity.routes';
 import { projectsRouter } from '../modules/projects/projects.routes';
 import { teamRouter } from '../modules/team/team.routes';
 import { notificationsRouter } from '../modules/notifications/notifications.routes';
+import { telegramRouter } from '../modules/telegram/telegram.routes';
 
 export const apiRouter = Router();
 
@@ -29,9 +31,11 @@ apiRouter.use('/companies', companiesRouter);
 apiRouter.use('/clients', clientsRouter);
 apiRouter.use('/opportunities', opportunitiesRouter);
 apiRouter.use('/sales', salesRouter);
+apiRouter.use('/tickets', ticketsRouter);
 apiRouter.use('/projects', projectsRouter);
 apiRouter.use('/team', teamRouter);
 apiRouter.use('/dashboard', dashboardRouter);
 apiRouter.use('/settings', settingsRouter);
 apiRouter.use('/activity', activityRouter);
 apiRouter.use('/notifications', notificationsRouter);
+apiRouter.use('/telegram', telegramRouter);

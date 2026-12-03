@@ -13,9 +13,12 @@ export const userIdSchema = z.object({
   id: z.string().uuid('El identificador no es válido'),
 });
 
+const phoneField = z.string().trim().max(40);
+
 export const createUserSchema = z.object({
   name: z.string().trim().min(2, 'El nombre es obligatorio').max(120),
   email: emailSchema,
+  phone: phoneField.optional(),
   password: passwordSchema,
   role: z.nativeEnum(Role).default(Role.VENDEDOR),
   status: z.nativeEnum(UserStatus).default(UserStatus.ACTIVE),
@@ -26,6 +29,7 @@ export const updateUserSchema = z
   .object({
     name: z.string().trim().min(2, 'El nombre es obligatorio').max(120).optional(),
     email: emailSchema.optional(),
+    phone: phoneField.optional(),
     role: z.nativeEnum(Role).optional(),
     status: z.nativeEnum(UserStatus).optional(),
   })

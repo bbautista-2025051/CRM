@@ -28,6 +28,7 @@ const ROLE_OPTIONS: Role[] = [
 const defaults = (user?: PublicUser | null): UserEditValues => ({
   name: user?.name ?? '',
   email: user?.email ?? '',
+  phone: user?.phone ?? '',
   role: user?.role ?? 'VENDEDOR',
   status: user?.status ?? 'ACTIVE',
 });
@@ -73,6 +74,7 @@ export const UserEditModal = ({
       return usersApi.update(user.id, {
         name: values.name,
         email: values.email,
+        phone: values.phone || undefined,
         ...(isSelf ? {} : { role: values.role, status: values.status }),
       });
     },
@@ -86,7 +88,7 @@ export const UserEditModal = ({
         const fields = getFieldErrors(error.details);
         let applied = false;
         for (const [field, message] of Object.entries(fields)) {
-          if (field === 'name' || field === 'email' || field === 'role' || field === 'status') {
+          if (field === 'name' || field === 'email' || field === 'phone' || field === 'role' || field === 'status') {
             setError(field, { message });
             applied = true;
           }
@@ -160,6 +162,21 @@ export const UserEditModal = ({
               autoComplete="email"
               invalid={Boolean(errors.email)}
               {...register('email')}
+            />
+          </Field>
+          <Field
+            label="Teléfono (Telegram)"
+            htmlFor="edit-user-phone"
+            error={errors.phone?.message}
+            hint="Con este número se vincula su Telegram."
+          >
+            <Input
+              id="edit-user-phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="+52 55 1234 5678"
+              invalid={Boolean(errors.phone)}
+              {...register('phone')}
             />
           </Field>
           <Field label="Rol" htmlFor="edit-user-role" error={errors.role?.message} required>

@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Handshake, Ticket } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { Field, Input, Select, Textarea } from '@/components/ui/Input';
+import { Field, Input, Select, Textarea, Checkbox } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { useToast } from '@/providers/ToastProvider';
 import { useAuth } from '@/providers/AuthProvider';
@@ -14,7 +14,7 @@ import {
   useCompanyOptions,
   useUserOptions,
 } from '@/hooks/queries';
-import { salesApi, unwrap } from '@/lib/endpoints';
+import { salesApi, ticketsApi, unwrap } from '@/lib/endpoints';
 import { ApiError } from '@/lib/api';
 import { isAdmin } from '@/lib/permissions';
 import { todayISO } from '@/lib/format';
@@ -43,6 +43,8 @@ const defaults = (
   currency: sale?.currency ?? 'GTQ',
   status: sale?.status ?? 'PENDING',
   notes: sale?.notes ?? '',
+  createTicket: sale?.hasTicket ?? true,
+  ticketAssigneeId: '',
 });
 
 export const SaleFormModal = ({
@@ -93,11 +95,18 @@ export const SaleFormModal = ({
 
   const companyId = watch('companyId');
   const opportunityId = watch('opportunityId');
+  const createTicket = watch('createTicket');
   const selectedOpportunityId = opportunityId;
 
   const companies = useCompanyOptions('', open);
   const clients = useClientOptions({ companyId: companyId || undefined }, open);
   const users = useUserOptions(admin && open);
+  const ticketAssignees = useQuery({
+    queryKey: ['tickets', 'assignees'],
+    queryFn: async () => unwrap(await ticketsApi.assignees()),
+    enabled: !editing && open,
+    staleTime: 60_000,
+  });
 
   useEffect(() => {
     if (open) {
@@ -143,6 +152,10 @@ export const SaleFormModal = ({
           ...common,
           opportunityName: values.opportunityName.trim(),
           ownerId: values.ownerId || user?.id,
+          createTicket: values.createTicket,
+          ...(values.createTicket
+            ? { ticketAssigneeId: values.ticketAssigneeId }
+            : {}),
         }),
       );
     },
@@ -169,6 +182,7 @@ export const SaleFormModal = ({
   const companyOptions = companies.data ?? [];
   const clientOptions = clients.data ?? [];
   const userOptions = users.data?.data ?? [];
+  const assigneeOptions = ticketAssignees.data ?? [];
   const linkedOpportunity = sale?.opportunity;
   const opportunityLocked = Boolean(editing && linkedOpportunity);
 
@@ -407,16 +421,57 @@ export const SaleFormModal = ({
           />
         </Field>
 
-        <div className="flex items-start gap-3 rounded-xl border border-line bg-elevated/20 p-4">
-          <Ticket className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-          <div>
-            <p className="text-sm font-semibold text-ink">Ticket</p>
-            <p className="mt-0.5 text-xs text-muted">
-              {sale?.ticketNumber
-                ? `Este proyecto tiene asignado el ticket ${sale.ticketNumber}. El número se genera automáticamente.`
-                : 'El número de ticket se asignará automáticamente al guardar la venta, siguiendo el consecutivo de proyectos.'}
-            </p>
+        <div className="space-y-4 rounded-xl border border-line bg-elevated/20 p-4">
+          <div className="flex items-start gap-3">
+            <Ticket className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+            <div>
+              <p className="text-sm font-semibold text-ink">Ticket</p>
+              <p className="mt-0.5 text-xs text-muted">
+                {editing
+                  ? 'El ticket se genera al crear la venta. Puedes agregar más tickets desde el detalle de la venta.'
+                  : 'Elige si esta venta debe generar un ticket. Si lo creas, debes asignarlo a una persona.'}
+              </p>
+            </div>
           </div>
+
+          {!editing ? (
+            <>
+              <Checkbox
+                label="Crear ticket para esta venta"
+                hint="Si lo desactivas, la venta se guarda sin ticket."
+                {...register('createTicket')}
+              />
+              {createTicket ? (
+                <Field
+                  label="Responsable del ticket"
+                  htmlFor="sale-ticket-assignee"
+                  error={errors.ticketAssigneeId?.message}
+                  hint="Obligatorio: la persona que dará seguimiento al ticket."
+                  required
+                >
+                  <Select
+                    id="sale-ticket-assignee"
+                    invalid={Boolean(errors.ticketAssigneeId)}
+                    {...register('ticketAssigneeId')}
+                  >
+                    <option value="">Selecciona un responsable</option>
+                    {assigneeOptions.map((assignee) => (
+                      <option key={assignee.id} value={assignee.id}>
+                        {assignee.name}
+                        {assignee.email ? ` · ${assignee.email}` : ''}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+            </>
+          ) : sale?.ticketNumber ? (
+            <p className="text-xs text-muted">
+              Ticket actual: <span className="font-mono font-medium text-ink">{sale.ticketNumber}</span>
+            </p>
+          ) : (
+            <p className="text-xs text-muted">Esta venta no tiene ticket.</p>
+          )}
         </div>
       </form>
     </Modal>
