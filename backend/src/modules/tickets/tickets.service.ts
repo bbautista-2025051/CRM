@@ -44,7 +44,7 @@ const ticketInclude = {
   },
 } satisfies Prisma.TicketInclude;
 
-export const listTickets = async (params: TicketListQuery) => {
+export const listTickets = async (params: TicketListQuery, actor?: User) => {
   const saleFilters: Prisma.SaleWhereInput = {
     ...(params.companyId ? { companyId: params.companyId } : {}),
     ...(params.clientId ? { clientId: params.clientId } : {}),
@@ -94,6 +94,7 @@ export const listTickets = async (params: TicketListQuery) => {
           ],
         }
       : {}),
+    ...(actor && actor.role !== 'ADMIN' ? { assigneeId: actor.id } : {}),
   };
 
   const orderBy: Prisma.TicketOrderByWithRelationInput =
@@ -224,7 +225,7 @@ export const updateTicketStage = async (
     include: { sale: { select: { ownerId: true, ticketNumber: true } } },
   });
   if (!ticket) throw new NotFoundError('El ticket no existe');
-  if (!canManage(actor, ticket.sale.ownerId)) {
+  if (!canManage(actor, ticket.sale.ownerId) && actor.id !== ticket.assigneeId) {
     throw new ForbiddenError('No tienes permiso para gestionar este ticket');
   }
 

@@ -8,7 +8,7 @@ import {
 import * as ticketsService from './tickets.service';
 
 export const list = asyncHandler(async (req: Request, res: Response) => {
-  const result = await ticketsService.listTickets(req.validated.query);
+  const result = await ticketsService.listTickets(req.validated.query, req.auth?.user);
   res.status(200).json(result);
 });
 
