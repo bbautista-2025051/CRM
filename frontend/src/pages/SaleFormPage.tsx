@@ -51,7 +51,7 @@ const defaults = (
 });
 
 export const SaleFormPage = () => {
-  usePageTitle('Venta');
+  usePageTitle('Oportunidad');
   const { user } = useAuth();
   const { success } = useToast();
   const queryClient = useQueryClient();
@@ -152,7 +152,7 @@ export const SaleFormPage = () => {
     },
     onSuccess: (saved) => {
       success(
-        editing ? 'Venta actualizada' : 'Venta registrada',
+        editing ? 'Oportunidad actualizada' : 'Oportunidad registrada',
         `${saved.opportunity?.name ?? saved.saleNumber} se guardó correctamente.`,
       );
       void queryClient.invalidateQueries({ queryKey: ['sales'] });
@@ -164,7 +164,7 @@ export const SaleFormPage = () => {
     },
     onError: (error) => {
       setFormError(
-        error instanceof ApiError ? error.message : 'No se pudo guardar la venta.',
+        error instanceof ApiError ? error.message : 'No se pudo guardar la oportunidad.',
       );
     },
   });
@@ -213,32 +213,15 @@ export const SaleFormPage = () => {
               ? loadedSale?.opportunity?.name
                 ? `Editar ${loadedSale.opportunity.name}`
                 : loadedSale
-                  ? `Editar venta ${loadedSale.saleNumber}`
-                  : 'Editar venta'
-              : 'Registrar venta'}
+                  ? `Editar oportunidad ${loadedSale.saleNumber}`
+                  : 'Editar oportunidad'
+              : 'Registrar oportunidad'}
           </h1>
           <p className="mt-1 text-[13px] leading-6 text-muted">
             {editing
-              ? 'Actualiza los datos de la venta. Las ventas confirmadas requieren permisos de administrador.'
-              : 'Registra una venta indicando el nombre de la oportunidad ganada, el cliente y el importe. Si la empresa o el cliente no existen, puedes crearlos aquí mismo.'}
+              ? 'Actualiza los datos de la oportunidad. Las oportunidades confirmadas requieren permisos de administrador.'
+              : 'Registra una oportunidad indicando el nombre de la oportunidad ganada, el cliente y el importe. Si la empresa o el cliente no existen, puedes crearlos aquí mismo.'}
           </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => navigate(-1)}
-            disabled={mutation.isPending || isSubmitting}
-          >
-            <ArrowLeft className="h-4 w-4" /> Volver
-          </Button>
-          <Button
-            type="submit"
-            form={formId}
-            loading={mutation.isPending || isSubmitting}
-            leftIcon={<Handshake className="h-4 w-4" />}
-          >
-            {editing ? 'Guardar cambios' : 'Registrar venta'}
-          </Button>
         </div>
       </div>
 
@@ -259,7 +242,7 @@ export const SaleFormPage = () => {
             label="Oportunidad ganada"
             htmlFor="sale-opportunity-name"
             error={errors.opportunityName?.message}
-            hint="Escribe el nombre de la oportunidad ganada; este nombre identificará la venta."
+            hint="Escribe el nombre de la oportunidad ganada; este nombre identificará la oportunidad."
             required
           >
             <Input
@@ -279,7 +262,7 @@ export const SaleFormPage = () => {
             </p>
             <p className="mt-1 text-sm font-medium text-ink">{linkedOpportunity.name}</p>
             <p className="mt-0.5 text-xs text-muted">
-              La oportunidad de una venta no puede modificarse.
+              Esta oportunidad no puede modificarse.
             </p>
           </div>
         ) : null}
@@ -323,7 +306,7 @@ export const SaleFormPage = () => {
             hint={
               companyId
                 ? 'Se muestran los clientes relacionados a la empresa seleccionada.'
-                : 'Obligatorio para registrar la venta.'
+                : 'Obligatorio para registrar la oportunidad.'
             }
             required={!editing}
           >
@@ -383,7 +366,7 @@ export const SaleFormPage = () => {
               />
             </div>
           ) : null}
-          <Field label="Fecha de venta" htmlFor="sale-date" error={errors.saleDate?.message} required>
+          <Field label="Fecha de oportunidad" htmlFor="sale-date" error={errors.saleDate?.message} required>
             <Input
               id="sale-date"
               type="date"
@@ -415,7 +398,7 @@ export const SaleFormPage = () => {
               label="Estado"
               htmlFor="sale-status"
               error={errors.status?.message}
-              hint="Usa la acción de cancelación para anular una venta."
+              hint="Usa la acción de cancelación para anular una oportunidad."
             >
               <Select id="sale-status" {...register('status')}>
                 <option value="PENDING">Pendiente</option>
@@ -430,7 +413,7 @@ export const SaleFormPage = () => {
               label="Responsable"
               htmlFor="sale-owner"
               error={errors.ownerId?.message}
-              hint="Los administradores pueden asignar la venta a cualquier vendedor activo."
+              hint="Los administradores pueden asignar la oportunidad a cualquier vendedor activo."
             >
               <Select
                 id="sale-owner"
@@ -465,8 +448,8 @@ export const SaleFormPage = () => {
               <p className="text-sm font-semibold text-ink">Ticket</p>
               <p className="mt-0.5 text-xs text-muted">
                 {editing
-                  ? 'El ticket se genera al crear la venta. Puedes agregar más tickets desde el detalle de la venta.'
-                  : 'Elige si esta venta debe generar un ticket. Si lo creas, debes asignarlo a una persona.'}
+                  ? 'El ticket se genera al crear la oportunidad. Puedes agregar más tickets desde el detalle de la oportunidad.'
+                  : 'Elige si esta oportunidad debe generar un ticket. Si lo creas, debes asignarlo a una persona.'}
               </p>
             </div>
           </div>
@@ -474,8 +457,8 @@ export const SaleFormPage = () => {
           {!editing ? (
             <>
               <Checkbox
-                label="Crear ticket para esta venta"
-                hint="Si lo desactivas, la venta se guarda sin ticket."
+                label="Crear ticket para esta oportunidad"
+                hint="Si lo desactivas, la oportunidad se guarda sin ticket."
                 {...register('createTicket')}
               />
               {createTicket ? (
@@ -507,9 +490,27 @@ export const SaleFormPage = () => {
               Ticket actual: <span className="font-mono font-medium text-ink">{loadedSale.ticketNumber}</span>
             </p>
           ) : (
-            <p className="text-xs text-muted">Esta venta no tiene ticket.</p>
+            <p className="text-xs text-muted">Esta oportunidad no tiene ticket.</p>
           )}
         </div>
+
+      <div className="flex items-center gap-2 pt-4 border-t border-line">
+        <Button
+          variant="secondary"
+          onClick={() => navigate(-1)}
+          disabled={mutation.isPending || isSubmitting}
+        >
+          <ArrowLeft className="h-4 w-4" /> Volver
+        </Button>
+        <Button
+          type="submit"
+          form={formId}
+          loading={mutation.isPending || isSubmitting}
+          leftIcon={<Handshake className="h-4 w-4" />}
+        >
+          {editing ? 'Guardar cambios' : 'Registrar oportunidad'}
+        </Button>
+      </div>
       </form>
     </div>
   );
