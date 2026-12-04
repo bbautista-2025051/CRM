@@ -33,6 +33,7 @@ import { useToast } from '@/providers/ToastProvider';
 import { salesApi, unwrap } from '@/lib/endpoints';
 import { ApiError, resolveAssetUrl } from '@/lib/api';
 import { formatBytes, formatDate, formatDateTime, formatMoney, initials } from '@/lib/format';
+import { NewTicketModal } from '@/components/tickets/NewTicketModal';
 import type { Sale, SaleComment, SaleFile, TicketStage } from '@/types';
 
 const extFromName = (name: string): string => {
@@ -118,6 +119,7 @@ export const SaleDetailModal = ({
   const isMountedRef = useRef(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [stagedFiles, setStagedFiles] = useState<SaleFile[]>([]);
+  const [newTicketOpen, setNewTicketOpen] = useState(false);
 
   const query = useQuery({
     queryKey: ['sales', 'detail', saleId],
@@ -433,16 +435,27 @@ export const SaleDetailModal = ({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <SaleStatusBadge status={sale.status} />
-              {sale.ticketNumber ? (
+              {(sale.tickets ?? []).map((ticket) => (
                 <button
+                  key={ticket.id}
                   type="button"
-                  onClick={() => navigate(`/tickets/${sale.id}`)}
+                  onClick={() => navigate(`/tickets/${ticket.id}`)}
                   className="focus-ring inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand/10 px-2.5 py-0.5 text-[11px] font-semibold text-brand-strong transition hover:bg-brand/15 dark:text-brand"
-                  title="Abrir el detalle del ticket"
+                  title={`Abrir el detalle del ticket ${ticket.ticketNumber}`}
                 >
                   <Ticket className="h-3.5 w-3.5" />
-                  Ticket
-                  <span className="font-mono font-normal text-muted">{sale.ticketNumber}</span>
+                  {ticket.ticketNumber}
+                </button>
+              ))}
+              {sale ? (
+                <button
+                  type="button"
+                  onClick={() => setNewTicketOpen(true)}
+                  className="focus-ring inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-muted transition hover:border-brand/40 hover:text-ink"
+                  title="Crear un nuevo ticket para esta venta"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Nuevo ticket
                 </button>
               ) : null}
             </div>
@@ -487,15 +500,22 @@ export const SaleDetailModal = ({
                     <span className="text-muted">—</span>
                   )}
                 </Field>
-                <Field label="No. Ticket">
-                  {sale.ticketNumber ? (
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/tickets/${sale.id}`)}
-                      className="focus-ring rounded font-mono text-[13px] text-brand-strong hover:underline dark:text-brand"
-                    >
-                      {sale.ticketNumber}
-                    </button>
+                <Field label="Tickets" className="sm:col-span-2">
+                  {sale.tickets?.length ? (
+                    <div className="flex flex-wrap gap-2">
+                      {sale.tickets.map((ticket) => (
+                        <button
+                          key={ticket.id}
+                          type="button"
+                          onClick={() => navigate(`/tickets/${ticket.id}`)}
+                          className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-[12px] text-brand-strong transition hover:border-brand/40 hover:underline dark:text-brand"
+                          title={`Abrir ${ticket.ticketNumber}`}
+                        >
+                          <Ticket className="h-3.5 w-3.5" />
+                          {ticket.ticketNumber}
+                        </button>
+                      ))}
+                    </div>
                   ) : (
                     <span className="text-muted">—</span>
                   )}
@@ -767,6 +787,12 @@ export const SaleDetailModal = ({
         </div>
       )}
     </Modal>
+    <NewTicketModal
+      open={newTicketOpen}
+      onClose={() => setNewTicketOpen(false)}
+      saleId={saleId ?? ''}
+      onCreated={(ticket) => navigate(`/tickets/${ticket.id}`)}
+    />
     </>
   );
 };

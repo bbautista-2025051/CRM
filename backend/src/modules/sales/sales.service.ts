@@ -19,6 +19,8 @@ import {
   skipTake,
 } from '../../utils/pagination';
 import { generateProjectNumber } from '../projects/projects.service';
+import { generateTicketNumber } from '../tickets/tickets.service';
+import { notifyUserTelegram } from '../telegram/telegram.service';
 
 const isAdmin = (role: string) => role === 'ADMIN';
 const isGerente = (role: string) => role === 'GERENTE';
@@ -159,6 +161,7 @@ export const getSale = async (id: string) => {
           dueDate: true,
         },
       },
+      tickets: { orderBy: { createdAt: 'asc' } },
     },
   });
   if (!sale) throw new NotFoundError('La venta no existe');
@@ -254,6 +257,8 @@ interface SaleInput {
   currency: string;
   status: SaleStatus;
   notes?: string | null;
+  createTicket?: boolean;
+  ticketAssigneeId?: string | null;
 }
 
 interface ResolvedRelations {
@@ -363,6 +368,10 @@ export const createSale = async (input: SaleInput, actor: User) => {
 
   const relations = await resolveRelations(input, actor);
 
+  let saleNumberForNotify: string | null = null;
+  let ticketNumberForNotify: string | null = null;
+  let ticketAssigneeIdForNotify: string | null = null;
+
   const sale = await prisma.$transaction(
     async (tx) => {
       let opportunityId = relations.opportunityId;
@@ -385,7 +394,28 @@ export const createSale = async (input: SaleInput, actor: User) => {
       }
 
       const saleNumber = await generateSaleNumber(tx);
-      return tx.sale.create({
+      saleNumberForNotify = saleNumber;
+      const createTicket = input.createTicket ?? true;
+      const ticketNumber = createTicket ? await generateTicketNumber(tx) : null;
+
+      let ticketAssigneeId: string | null = null;
+      if (createTicket) {
+        ticketAssigneeId = input.ticketAssigneeId ?? relations.ownerId;
+        const assignee = await tx.user.findFirst({
+          where: { id: ticketAssigneeId, status: 'ACTIVE' },
+          select: { id: true },
+        });
+        if (!assignee) {
+          throw new BadRequestError('El responsable del ticket no es válido');
+        }
+      }
+
+      if (createTicket && ticketNumber && ticketAssigneeId) {
+        ticketNumberForNotify = ticketNumber;
+        ticketAssigneeIdForNotify = ticketAssigneeId;
+      }
+
+      const sale = await tx.sale.create({
         data: {
           saleNumber,
           companyId: relations.companyId,
@@ -397,9 +427,9 @@ export const createSale = async (input: SaleInput, actor: User) => {
           currency: input.currency,
           status: input.status,
           notes: input.notes ?? null,
-          hasTicket: true,
-          ticketNumber: ticketNumberFromSaleNumber(saleNumber),
-          ticketStage: 'IN_PROGRESS',
+          hasTicket: createTicket,
+          ticketNumber,
+          ticketStage: createTicket ? 'IN_PROGRESS' : null,
         },
         include: {
           company: { select: { id: true, name: true } },
@@ -408,6 +438,21 @@ export const createSale = async (input: SaleInput, actor: User) => {
           owner: { select: { id: true, name: true } },
         },
       });
+
+      // El ticket es opcional al crear la venta. Cuando se crea, exige
+      // un responsable asignado explícitamente.
+      if (createTicket && ticketNumber && ticketAssigneeId) {
+        await tx.ticket.create({
+          data: {
+            saleId: sale.id,
+            assigneeId: ticketAssigneeId,
+            ticketNumber,
+            stage: 'IN_PROGRESS',
+          },
+        });
+      }
+
+      return sale;
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
@@ -420,6 +465,16 @@ export const createSale = async (input: SaleInput, actor: User) => {
     description: `Venta registrada: ${sale.saleNumber} por ${sale.amount.toString()} ${sale.currency}`,
     metadata: { status: sale.status },
   });
+
+  // Notificar al responsable del ticket creado al registrar la venta.
+  if (ticketNumberForNotify && ticketAssigneeIdForNotify) {
+    await notifyUserTelegram(
+      ticketAssigneeIdForNotify,
+      'Ticket asignado',
+      `Se te ha asignado el ticket ${ticketNumberForNotify} de la venta ${saleNumberForNotify}.`,
+      `/sales/${sale.id}`,
+    );
+  }
 
   return sale;
 };
@@ -594,6 +649,13 @@ export const updateSaleTicket = async (
       opportunity: { select: { id: true, name: true } },
     },
   });
+
+  if (input.ticketStage !== undefined && sale.ticketNumber) {
+    await prisma.ticket.updateMany({
+      where: { ticketNumber: sale.ticketNumber },
+      data: { stage: input.ticketStage },
+    });
+  }
 
   await logActivity({
     userId: actor.id,

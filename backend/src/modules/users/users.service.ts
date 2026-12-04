@@ -39,6 +39,7 @@ export const listUsers = async (
           OR: [
             { name: { contains: params.search, mode: 'insensitive' } },
             { email: { contains: params.search, mode: 'insensitive' } },
+            { phone: { contains: params.search, mode: 'insensitive' } },
           ],
         }
       : {}),
@@ -69,6 +70,7 @@ export const createUser = async (
   input: {
     name: string;
     email: string;
+    phone?: string;
     password: string;
     role: User['role'];
     status: User['status'];
@@ -86,6 +88,7 @@ export const createUser = async (
     data: {
       name: input.name,
       email: input.email,
+      phone: input.phone?.trim() || null,
       passwordHash,
       role: input.role,
       status: input.status,
@@ -109,6 +112,7 @@ export const updateUser = async (
   input: {
     name?: string;
     email?: string;
+    phone?: string;
     role?: User['role'];
     status?: User['status'];
   },
@@ -151,6 +155,7 @@ export const updateUser = async (
         data: {
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.email !== undefined ? { email: input.email } : {}),
+          ...(input.phone !== undefined ? { phone: input.phone.trim() || null } : {}),
           ...(input.role !== undefined ? { role: input.role } : {}),
           ...(input.status !== undefined ? { status: input.status } : {}),
         },
@@ -168,6 +173,7 @@ export const updateUser = async (
   const changes: string[] = [];
   if (input.name) changes.push('nombre');
   if (input.email) changes.push('correo');
+  if (input.phone !== undefined) changes.push('teléfono');
   if (input.role) changes.push(`rol → ${input.role}`);
   if (input.status) changes.push(`estado → ${input.status}`);
 

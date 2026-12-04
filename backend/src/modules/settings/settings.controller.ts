@@ -33,6 +33,7 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
   const user = await settingsService.updateProfile(
     req.auth.user.id,
     req.validated.body.name,
+    req.validated.body.phone,
   );
   res.status(200).json({ data: { user }, message: 'Perfil actualizado correctamente' });
 });

@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma';
+import { notifyUserTelegram } from '../telegram/telegram.service';
 
 /**
  * Verifica tareas con fecha límite próxima o vencida que aún no se han
@@ -63,6 +64,13 @@ export const checkTaskReminders = async () => {
           : `La tarea "${task.title}" del proyecto "${task.project.name}" vence el ${dueLabel}. Termínala a tiempo.`,
       },
     });
+
+    void notifyUserTelegram(
+      notification.recipientId,
+      notification.title,
+      notification.message,
+      `/team/task/${notification.taskId}`,
+    );
 
     created.push({
       id: notification.id,

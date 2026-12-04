@@ -7,9 +7,11 @@ export interface PublicUser {
   role: User['role'];
   status: User['status'];
   avatarUrl: string | null;
+  phone: string | null;
   themePreference: User['themePreference'];
   mustChangePassword: boolean;
   googleLinked: boolean;
+  telegramLinked: boolean;
   hasPassword: boolean;
   lastLoginAt: Date | null;
   createdAt: Date;
@@ -22,9 +24,11 @@ export const toPublicUser = (user: User): PublicUser => ({
   role: user.role,
   status: user.status,
   avatarUrl: user.avatarUrl,
+  phone: user.phone,
   themePreference: user.themePreference,
   mustChangePassword: user.mustChangePassword,
   googleLinked: Boolean(user.googleId),
+  telegramLinked: Boolean(user.telegramChatId),
   hasPassword: Boolean(user.passwordHash),
   lastLoginAt: user.lastLoginAt,
   createdAt: user.createdAt,

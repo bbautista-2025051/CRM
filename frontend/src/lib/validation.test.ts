@@ -35,9 +35,8 @@ const sale = {
   currency: 'gtq',
   status: 'PENDING' as const,
   notes: '',
-  hasTicket: false,
-  ticketNumber: '',
-  ticketStage: 'IN_PROGRESS' as const,
+  createTicket: true,
+  ticketAssigneeId: '11111111-1111-1111-1111-111111111111',
 };
 
 describe('loginSchema', () => {

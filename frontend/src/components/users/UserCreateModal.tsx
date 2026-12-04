@@ -26,6 +26,7 @@ const ROLE_OPTIONS: Array<{ value: Role; label: string }> = [
 const defaults: UserCreateValues = {
   name: '',
   email: '',
+  phone: '',
   password: '',
   role: 'VENDEDOR',
   status: 'ACTIVE',
@@ -69,6 +70,7 @@ export const UserCreateModal = ({
       usersApi.create({
         name: values.name,
         email: values.email,
+        phone: values.phone || undefined,
         password: values.password,
         role: values.role,
         status: values.status,
@@ -87,7 +89,7 @@ export const UserCreateModal = ({
         const fields = getFieldErrors(error.details);
         let applied = false;
         for (const [field, message] of Object.entries(fields)) {
-          if (field === 'name' || field === 'email' || field === 'password' || field === 'role' || field === 'status') {
+          if (field === 'name' || field === 'email' || field === 'phone' || field === 'password' || field === 'role' || field === 'status') {
             setError(field, { message });
             applied = true;
           }
@@ -152,6 +154,21 @@ export const UserCreateModal = ({
               placeholder="ana@empresa.com"
               invalid={Boolean(errors.email)}
               {...register('email')}
+            />
+          </Field>
+          <Field
+            label="Teléfono (Telegram)"
+            htmlFor="user-phone"
+            error={errors.phone?.message}
+            hint="Con este número se vinculará su Telegram para recibir notificaciones."
+          >
+            <Input
+              id="user-phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="+52 55 1234 5678"
+              invalid={Boolean(errors.phone)}
+              {...register('phone')}
             />
           </Field>
           <Field

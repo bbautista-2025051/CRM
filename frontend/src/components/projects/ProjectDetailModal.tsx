@@ -9,6 +9,7 @@ import {
   FileImage,
   FileSpreadsheet,
   FileText,
+  ListChecks,
   Phone,
   Pencil,
   Plus,
@@ -30,7 +31,8 @@ import { ApiError } from '@/lib/api';
 import { canEditProjectFields, isAdmin } from '@/lib/permissions';
 import { cn } from '@/lib/cn';
 import { formatBytes, formatDate, formatDateTime, formatMoney } from '@/lib/format';
-import type { ProjectComment, ProjectFile, ProjectStatus } from '@/types';
+import type { ProjectComment, ProjectFile, ProjectStatus, ProjectTask } from '@/types';
+import { TaskFormModal } from '@/components/projects/TaskFormModal';
 
 const extFromName = (name: string): string => {
   const index = name.lastIndexOf('.');
@@ -182,6 +184,25 @@ export const ProjectDetailModal = ({
   const [fieldsDraft, setFieldsDraft] = useState<ProjectFieldsDraft | null>(null);
   // Archivos subidos que aún no pertenecen a un comentario (pendientes de "Comentar").
   const [stagedFiles, setStagedFiles] = useState<ProjectFile[]>([]);
+  // Modal de crear/editar tarea
+  const [taskFormOpen, setTaskFormOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<ProjectTask | null>(null);
+
+  const removeTask = useMutation({
+    mutationFn: (taskId: string) =>
+      projectsApi.removeTask(projectId as string, taskId),
+    onSuccess: () => {
+      success('Tarea eliminada', 'La tarea se eliminó del proyecto.');
+      void queryClient.invalidateQueries({ queryKey: ['projects', 'detail', projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+    onError: (error) => {
+      toastError(
+        'No se pudo eliminar la tarea',
+        error instanceof ApiError ? error.message : 'Inténtalo de nuevo.',
+      );
+    },
+  });
 
   useEffect(() => {
     setFieldsDraft(null);
@@ -669,8 +690,138 @@ export const ProjectDetailModal = ({
               </div>
             </div>
           </div>
+
+          {/* Sección de tareas del proyecto - ancho completo */}
+          <div className="rounded-xl border border-line bg-elevated/20">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-line">
+              <div>
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  Tareas del proyecto
+                </p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {project.taskCounts?.completed ?? 0}/{project.taskCounts?.total ?? 0} completadas
+                </p>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditingTask(null);
+                  setTaskFormOpen(true);
+                }}
+                leftIcon={<Plus className="h-3.5 w-3.5" />}
+              >
+                Nueva tarea
+              </Button>
+            </div>
+            {project.tasks?.length ? (
+              <ul className="divide-y divide-line">
+                {project.tasks.map((task) => (
+                  <li key={task.id} className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-ink truncate">
+                        {task.title}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+                        {task.assignee ? (
+                          <>
+                            <Avatar
+                              name={task.assignee.name}
+                              src={task.assignee.avatarUrl}
+                              size="xs"
+                              className="shrink-0"
+                            />
+                            <span className="truncate">{task.assignee.name}</span>
+                          </>
+                        ) : (
+                          <span>Sin asignar</span>
+                        )}
+                        {task.dueDate && (
+                          <>
+                            <CalendarDays className="h-3 w-3 shrink-0" />
+                            <span>{formatDate(task.dueDate)}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          task.status === 'COMPLETED'
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400'
+                            : task.status === 'IN_PROGRESS'
+                              ? 'bg-brand/10 text-brand-strong dark:bg-brand/20 dark:text-brand'
+                              : 'bg-muted/50 text-muted'
+                        }`}
+                      >
+                        {task.status === 'COMPLETED'
+                          ? 'Completada'
+                          : task.status === 'IN_PROGRESS'
+                            ? 'En proceso'
+                            : 'Pendiente'}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTask(task);
+                            setTaskFormOpen(true);
+                          }}
+                          className="focus-ring rounded-md p-1.5 text-muted transition hover:bg-elevated hover:text-ink"
+                          aria-label={`Editar tarea ${task.title}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void confirm({
+                              title: `Eliminar tarea "${task.title}"`,
+                              description: 'Esta acción no se puede deshacer.',
+                              confirmLabel: 'Eliminar tarea',
+                              variant: 'danger',
+                            }).then((accepted) => {
+                              if (accepted) {
+                                removeTask.mutate(task.id);
+                              }
+                            });
+                          }}
+                          className="focus-ring rounded-md p-1.5 text-muted transition hover:bg-rose-500/10 hover:text-rose-500"
+                          aria-label={`Eliminar tarea ${task.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="px-4 py-8 text-center">
+                <ListChecks className="h-8 w-8 mx-auto text-muted/50 mb-2" />
+                <p className="text-sm text-muted">No hay tareas todavía</p>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setEditingTask(null);
+                    setTaskFormOpen(true);
+                  }}
+                  leftIcon={<Plus className="h-3.5 w-3.5" />}
+                >
+                  Crear primera tarea
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
       ) : null}
+      {projectId && (
+        <TaskFormModal
+          open={taskFormOpen}
+          onClose={() => setTaskFormOpen(false)}
+          projectId={projectId}
+          task={editingTask}
+        />
+      )}
     </Modal>
   );
 };

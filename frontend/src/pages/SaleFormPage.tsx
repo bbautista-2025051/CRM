@@ -3,10 +3,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Handshake, ArrowLeft, Ticket } from 'lucide-react';
+import { Handshake, ArrowLeft, Plus, Ticket } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Field, Input, Select, Textarea } from '@/components/ui/Input';
+import { Field, Input, Select, Textarea, Checkbox } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
+import { InlineCompanyCreate } from '@/components/sales/InlineCompanyCreate';
+import { InlineClientCreate } from '@/components/sales/InlineClientCreate';
 import { useToast } from '@/providers/ToastProvider';
 import { useAuth } from '@/providers/AuthProvider';
 import {
@@ -14,7 +16,7 @@ import {
   useCompanyOptions,
   useUserOptions,
 } from '@/hooks/queries';
-import { salesApi, unwrap } from '@/lib/endpoints';
+import { salesApi, ticketsApi, unwrap } from '@/lib/endpoints';
 import { ApiError } from '@/lib/api';
 import { isAdmin } from '@/lib/permissions';
 import { todayISO } from '@/lib/format';
@@ -24,7 +26,7 @@ import {
   saleFormSchema,
   type SaleFormValues,
 } from '@/lib/validation';
-import type { Sale } from '@/types';
+import type { Client, Company, Sale } from '@/types';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
 const defaults = (
@@ -44,10 +46,12 @@ const defaults = (
   currency: sale?.currency ?? 'GTQ',
   status: sale?.status ?? 'PENDING',
   notes: sale?.notes ?? '',
+  createTicket: sale?.hasTicket ?? true,
+  ticketAssigneeId: '',
 });
 
 export const SaleFormPage = () => {
-  usePageTitle('Venta');
+  usePageTitle('Oportunidad');
   const { user } = useAuth();
   const { success } = useToast();
   const queryClient = useQueryClient();
@@ -59,6 +63,8 @@ export const SaleFormPage = () => {
   const formId = useId().replace(/:/g, '');
   const [formError, setFormError] = useState<string | null>(null);
   const [loadedSale, setLoadedSale] = useState<Sale | null>(null);
+  const [inlineCompanyOpen, setInlineCompanyOpen] = useState(false);
+  const [inlineClientOpen, setInlineClientOpen] = useState(false);
   const saleId = id;
   const editing = Boolean(saleId);
   const admin = isAdmin(user?.role);
@@ -78,13 +84,22 @@ export const SaleFormPage = () => {
 
   const companyId = watch('companyId');
   const opportunityId = watch('opportunityId');
+  const createTicket = watch('createTicket');
   const selectedOpportunityId = opportunityId;
 
   const companies = useCompanyOptions('', true);
   const clients = useClientOptions({ companyId: companyId || undefined }, true);
   const users = useUserOptions(admin);
+  const ticketAssignees = useQuery({
+    queryKey: ['tickets', 'assignees'],
+    queryFn: async () => unwrap(await ticketsApi.assignees()),
+    enabled: !editing,
+    staleTime: 60_000,
+  });
 
   useEffect(() => {
+    setInlineCompanyOpen(false);
+    setInlineClientOpen(false);
     if (saleId) {
       void salesApi.get(saleId).then((response) => {
         const sale = unwrap(response);
@@ -128,12 +143,16 @@ export const SaleFormPage = () => {
           ...common,
           opportunityName: values.opportunityName.trim(),
           ownerId: values.ownerId || user?.id,
+          createTicket: values.createTicket,
+          ...(values.createTicket
+            ? { ticketAssigneeId: values.ticketAssigneeId }
+            : {}),
         }),
       );
     },
     onSuccess: (saved) => {
       success(
-        editing ? 'Venta actualizada' : 'Venta registrada',
+        editing ? 'Oportunidad actualizada' : 'Oportunidad registrada',
         `${saved.opportunity?.name ?? saved.saleNumber} se guardó correctamente.`,
       );
       void queryClient.invalidateQueries({ queryKey: ['sales'] });
@@ -145,7 +164,7 @@ export const SaleFormPage = () => {
     },
     onError: (error) => {
       setFormError(
-        error instanceof ApiError ? error.message : 'No se pudo guardar la venta.',
+        error instanceof ApiError ? error.message : 'No se pudo guardar la oportunidad.',
       );
     },
   });
@@ -153,8 +172,24 @@ export const SaleFormPage = () => {
   const companyOptions = companies.data ?? [];
   const clientOptions = clients.data ?? [];
   const userOptions = users.data?.data ?? [];
+  const assigneeOptions = ticketAssignees.data ?? [];
   const linkedOpportunity = editing ? (loadedSale?.opportunity ?? null) : null;
   const opportunityLocked = Boolean(editing && linkedOpportunity);
+  const selectedCompany = companyOptions.find((company) => company.id === companyId);
+
+  const onCompanyCreated = (company: Company) => {
+    setValue('companyId', company.id, { shouldDirty: true, shouldValidate: true });
+    setValue('clientId', '', { shouldDirty: true, shouldValidate: true });
+    setInlineCompanyOpen(false);
+  };
+
+  const onClientCreated = (client: Client) => {
+    if (client.companyId) {
+      setValue('companyId', client.companyId, { shouldDirty: true, shouldValidate: true });
+    }
+    setValue('clientId', client.id, { shouldDirty: true, shouldValidate: true });
+    setInlineClientOpen(false);
+  };
 
   const syncedClientRef = useRef<string | null>(null);
   useEffect(() => {
@@ -178,32 +213,15 @@ export const SaleFormPage = () => {
               ? loadedSale?.opportunity?.name
                 ? `Editar ${loadedSale.opportunity.name}`
                 : loadedSale
-                  ? `Editar venta ${loadedSale.saleNumber}`
-                  : 'Editar venta'
-              : 'Registrar venta'}
+                  ? `Editar oportunidad ${loadedSale.saleNumber}`
+                  : 'Editar oportunidad'
+              : 'Registrar oportunidad'}
           </h1>
           <p className="mt-1 text-[13px] leading-6 text-muted">
             {editing
-              ? 'Actualiza los datos de la venta. Las ventas confirmadas requieren permisos de administrador.'
-              : 'Registra una venta indicando el nombre de la oportunidad ganada, el cliente y el importe.'}
+              ? 'Actualiza los datos de la oportunidad. Las oportunidades confirmadas requieren permisos de administrador.'
+              : 'Registra una oportunidad indicando el nombre de la oportunidad ganada, el cliente y el importe. Si la empresa o el cliente no existen, puedes crearlos aquí mismo.'}
           </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => navigate(-1)}
-            disabled={mutation.isPending || isSubmitting}
-          >
-            <ArrowLeft className="h-4 w-4" /> Volver
-          </Button>
-          <Button
-            type="submit"
-            form={formId}
-            loading={mutation.isPending || isSubmitting}
-            leftIcon={<Handshake className="h-4 w-4" />}
-          >
-            {editing ? 'Guardar cambios' : 'Registrar venta'}
-          </Button>
         </div>
       </div>
 
@@ -224,7 +242,7 @@ export const SaleFormPage = () => {
             label="Oportunidad ganada"
             htmlFor="sale-opportunity-name"
             error={errors.opportunityName?.message}
-            hint="Escribe el nombre de la oportunidad ganada; este nombre identificará la venta."
+            hint="Escribe el nombre de la oportunidad ganada; este nombre identificará la oportunidad."
             required
           >
             <Input
@@ -244,7 +262,7 @@ export const SaleFormPage = () => {
             </p>
             <p className="mt-1 text-sm font-medium text-ink">{linkedOpportunity.name}</p>
             <p className="mt-0.5 text-xs text-muted">
-              La oportunidad de una venta no puede modificarse.
+              Esta oportunidad no puede modificarse.
             </p>
           </div>
         ) : null}
@@ -265,12 +283,31 @@ export const SaleFormPage = () => {
                 </option>
               ))}
             </Select>
+            {!opportunityLocked && !inlineCompanyOpen ? (
+              <div className="mt-2">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    setInlineClientOpen(false);
+                    setInlineCompanyOpen(true);
+                  }}
+                  leftIcon={<Plus className="h-3.5 w-3.5" />}
+                >
+                  Crear empresa
+                </Button>
+              </div>
+            ) : null}
           </Field>
           <Field
             label="Cliente"
             htmlFor="sale-client"
             error={errors.clientId?.message}
-            hint="Obligatorio para registrar la venta."
+            hint={
+              companyId
+                ? 'Se muestran los clientes relacionados a la empresa seleccionada.'
+                : 'Obligatorio para registrar la oportunidad.'
+            }
             required={!editing}
           >
             <Select
@@ -293,8 +330,43 @@ export const SaleFormPage = () => {
                 </option>
               ))}
             </Select>
+            {!opportunityLocked && !inlineClientOpen ? (
+              <div className="mt-2">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    setInlineCompanyOpen(false);
+                    setInlineClientOpen(true);
+                  }}
+                  leftIcon={<Plus className="h-3.5 w-3.5" />}
+                >
+                  Crear cliente
+                </Button>
+              </div>
+            ) : null}
           </Field>
-          <Field label="Fecha de venta" htmlFor="sale-date" error={errors.saleDate?.message} required>
+          {inlineCompanyOpen ? (
+            <div className="sm:col-span-2">
+              <InlineCompanyCreate
+                open={inlineCompanyOpen}
+                onClose={() => setInlineCompanyOpen(false)}
+                onCreated={onCompanyCreated}
+              />
+            </div>
+          ) : null}
+          {inlineClientOpen ? (
+            <div className="sm:col-span-2">
+              <InlineClientCreate
+                open={inlineClientOpen}
+                onClose={() => setInlineClientOpen(false)}
+                onCreated={onClientCreated}
+                companyId={companyId || undefined}
+                companyName={selectedCompany?.name}
+              />
+            </div>
+          ) : null}
+          <Field label="Fecha de oportunidad" htmlFor="sale-date" error={errors.saleDate?.message} required>
             <Input
               id="sale-date"
               type="date"
@@ -326,7 +398,7 @@ export const SaleFormPage = () => {
               label="Estado"
               htmlFor="sale-status"
               error={errors.status?.message}
-              hint="Usa la acción de cancelación para anular una venta."
+              hint="Usa la acción de cancelación para anular una oportunidad."
             >
               <Select id="sale-status" {...register('status')}>
                 <option value="PENDING">Pendiente</option>
@@ -341,7 +413,7 @@ export const SaleFormPage = () => {
               label="Responsable"
               htmlFor="sale-owner"
               error={errors.ownerId?.message}
-              hint="Los administradores pueden asignar la venta a cualquier vendedor activo."
+              hint="Los administradores pueden asignar la oportunidad a cualquier vendedor activo."
             >
               <Select
                 id="sale-owner"
@@ -369,17 +441,76 @@ export const SaleFormPage = () => {
           />
         </Field>
 
-        <div className="flex items-start gap-3 rounded-xl border border-line bg-elevated/20 p-4">
-          <Ticket className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-          <div>
-            <p className="text-sm font-semibold text-ink">Ticket</p>
-            <p className="mt-0.5 text-xs text-muted">
-              {loadedSale?.ticketNumber
-                ? `Este proyecto tiene asignado el ticket ${loadedSale.ticketNumber}. El número se genera automáticamente.`
-                : 'El número de ticket se asignará automáticamente al guardar la venta, siguiendo el consecutivo de proyectos.'}
-            </p>
+        <div className="space-y-4 rounded-xl border border-line bg-elevated/20 p-4">
+          <div className="flex items-start gap-3">
+            <Ticket className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+            <div>
+              <p className="text-sm font-semibold text-ink">Ticket</p>
+              <p className="mt-0.5 text-xs text-muted">
+                {editing
+                  ? 'El ticket se genera al crear la oportunidad. Puedes agregar más tickets desde el detalle de la oportunidad.'
+                  : 'Elige si esta oportunidad debe generar un ticket. Si lo creas, debes asignarlo a una persona.'}
+              </p>
+            </div>
           </div>
+
+          {!editing ? (
+            <>
+              <Checkbox
+                label="Crear ticket para esta oportunidad"
+                hint="Si lo desactivas, la oportunidad se guarda sin ticket."
+                {...register('createTicket')}
+              />
+              {createTicket ? (
+                <Field
+                  label="Responsable del ticket"
+                  htmlFor="sale-ticket-assignee"
+                  error={errors.ticketAssigneeId?.message}
+                  hint="Obligatorio: la persona que dará seguimiento al ticket."
+                  required
+                >
+                  <Select
+                    id="sale-ticket-assignee"
+                    invalid={Boolean(errors.ticketAssigneeId)}
+                    {...register('ticketAssigneeId')}
+                  >
+                    <option value="">Selecciona un responsable</option>
+                    {assigneeOptions.map((assignee) => (
+                      <option key={assignee.id} value={assignee.id}>
+                        {assignee.name}
+                        {assignee.email ? ` · ${assignee.email}` : ''}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+            </>
+          ) : loadedSale?.ticketNumber ? (
+            <p className="text-xs text-muted">
+              Ticket actual: <span className="font-mono font-medium text-ink">{loadedSale.ticketNumber}</span>
+            </p>
+          ) : (
+            <p className="text-xs text-muted">Esta oportunidad no tiene ticket.</p>
+          )}
         </div>
+
+      <div className="flex items-center gap-2 pt-4 border-t border-line">
+        <Button
+          variant="secondary"
+          onClick={() => navigate(-1)}
+          disabled={mutation.isPending || isSubmitting}
+        >
+          <ArrowLeft className="h-4 w-4" /> Volver
+        </Button>
+        <Button
+          type="submit"
+          form={formId}
+          loading={mutation.isPending || isSubmitting}
+          leftIcon={<Handshake className="h-4 w-4" />}
+        >
+          {editing ? 'Guardar cambios' : 'Registrar oportunidad'}
+        </Button>
+      </div>
       </form>
     </div>
   );

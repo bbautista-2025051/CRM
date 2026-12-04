@@ -56,6 +56,11 @@ export const saleBodySchema = z
       .default('GTQ'),
     status: z.nativeEnum(SaleStatus).optional().default(SaleStatus.PENDING),
     notes: optionalText(2000, 'Las observaciones'),
+    createTicket: z.boolean().default(true),
+    ticketAssigneeId: z
+      .string()
+      .uuid('El responsable del ticket no es válido')
+      .optional(),
   })
   .refine((data) => Boolean(data.opportunityId || data.opportunityName), {
     message: 'La oportunidad ganada es obligatoria',
@@ -64,6 +69,10 @@ export const saleBodySchema = z
   .refine((data) => !data.opportunityName || data.opportunityName.length >= 2, {
     message: 'La oportunidad ganada debe tener al menos 2 caracteres',
     path: ['opportunityName'],
+  })
+  .refine((data) => !data.createTicket || Boolean(data.ticketAssigneeId), {
+    message: 'Selecciona un responsable para el ticket',
+    path: ['ticketAssigneeId'],
   });
 
 export const saleCommentBodySchema = z.object({

@@ -3,6 +3,7 @@ import { ThemePreference } from '@prisma/client';
 
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(2, 'El nombre es obligatorio').max(120),
+  phone: z.string().trim().max(40).optional(),
 });
 
 export const updatePreferencesSchema = z.object({

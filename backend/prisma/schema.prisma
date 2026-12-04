@@ -84,7 +84,10 @@ model User {
   role               Role             @default(VENDEDOR)
   status             UserStatus       @default(ACTIVE)
   avatarUrl          String?          @map("avatar_url") @db.VarChar(500)
+  phone              String?          @db.VarChar(40)
   googleId           String?          @unique @map("google_id") @db.VarChar(255)
+  telegramChatId     String?          @unique @map("telegram_chat_id") @db.VarChar(40)
+  telegramLinkedAt   DateTime?        @map("telegram_linked_at")
   themePreference    ThemePreference  @default(SYSTEM) @map("theme_preference")
   mustChangePassword Boolean          @default(false) @map("must_change_password")
   lastLoginAt        DateTime?        @map("last_login_at")
@@ -105,6 +108,7 @@ model User {
   companyComments  CompanyComment[] @relation("CompanyCommentAuthor")
   saleFiles        SaleFile[]      @relation("SaleFileUploader")
   saleComments     SaleComment[]   @relation("SaleCommentAuthor")
+  assignedTickets  Ticket[]        @relation("TicketAssignee")
   activityLogs     ActivityLog[]
   notifications    Notification[]
   avatar           UserAvatar?
@@ -367,6 +371,7 @@ model Sale {
   owner       User        @relation("SaleOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   comments    SaleComment[]
   files       SaleFile[]
+  tickets     Ticket[]
 
   @@index([companyId])
   @@index([clientId])
@@ -377,25 +382,48 @@ model Sale {
   @@map("sales")
 }
 
+model Ticket {
+  id           String      @id @default(uuid()) @db.Uuid
+  saleId       String      @map("sale_id") @db.Uuid
+  assigneeId   String      @map("assignee_id") @db.Uuid
+  ticketNumber String      @unique @map("ticket_number") @db.VarChar(60)
+  stage        TicketStage @default(IN_PROGRESS)
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  sale     Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  assignee User          @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  comments SaleComment[]
+  files    SaleFile[]
+
+  @@index([saleId])
+  @@index([assigneeId])
+  @@map("tickets")
+}
+
 model SaleComment {
   id        String   @id @default(uuid()) @db.Uuid
   saleId    String   @map("sale_id") @db.Uuid
+  ticketId  String?  @map("ticket_id") @db.Uuid
   authorId  String?  @map("author_id") @db.Uuid
   body      String   @db.Text
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   sale   Sale      @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  ticket Ticket?   @relation(fields: [ticketId], references: [id], onDelete: SetNull)
   author User?     @relation("SaleCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   files  SaleFile[] @relation("SaleFileComment")
 
   @@index([saleId, createdAt])
+  @@index([ticketId, createdAt])
   @@map("sale_comments")
 }
 
 model SaleFile {
   id           String   @id @default(uuid()) @db.Uuid
   saleId       String   @map("sale_id") @db.Uuid
+  ticketId     String?  @map("ticket_id") @db.Uuid
   commentId    String?  @map("comment_id") @db.Uuid
   originalName String   @map("original_name") @db.VarChar(255)
   storedName   String   @map("stored_name") @db.VarChar(255)
@@ -406,10 +434,12 @@ model SaleFile {
   createdAt    DateTime @default(now()) @map("created_at")
 
   sale       Sale         @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  ticket     Ticket?      @relation(fields: [ticketId], references: [id], onDelete: SetNull)
   comment    SaleComment? @relation("SaleFileComment", fields: [commentId], references: [id], onDelete: SetNull)
   uploadedBy User?        @relation("SaleFileUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
 
   @@index([saleId])
+  @@index([ticketId])
   @@index([commentId])
   @@index([uploadedById])
   @@map("sale_files")

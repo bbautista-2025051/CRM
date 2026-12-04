@@ -28,10 +28,14 @@ import type {
   Sale,
   SaleComment,
   SaleFile,
+  TelegramStatus,
   SalesSummary,
   SessionPayload,
   TeamOverview,
   ThemePreference,
+  Ticket,
+  TicketAssignee,
+  TicketDetail,
   UserSession,
 } from '@/types';
 
@@ -251,6 +255,47 @@ export const salesApi = {
     api.post<DataEnvelope<Sale> & { message: string }>(`/api/sales/${id}/cancel`),
 };
 
+export const ticketsApi = {
+  list: (params: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    saleId?: string;
+    stage?: string;
+    companyId?: string;
+    clientId?: string;
+    ownerId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    sortBy?: string;
+    sortOrder?: string;
+  }) => api.get<ListResponse<Ticket>>(`/api/tickets${buildQuery(params)}`),
+  get: (id: string) => api.get<DataEnvelope<TicketDetail>>(`/api/tickets/${id}`),
+  create: (saleId: string, assigneeId: string) =>
+    api.post<DataEnvelope<Ticket>>('/api/tickets', { saleId, assigneeId }),
+  assignees: () =>
+    api.get<DataEnvelope<TicketAssignee[]>>('/api/tickets/assignees'),
+  update: (id: string, payload: { stage: string }) =>
+    api.patch<DataEnvelope<Ticket>>(`/api/tickets/${id}`, payload),
+  remove: (id: string) => api.delete<void>(`/api/tickets/${id}`),
+  listComments: (id: string) =>
+    api.get<DataEnvelope<SaleComment[]>>(`/api/tickets/${id}/comments`),
+  createComment: (id: string, body: string, fileIds: string[] = []) =>
+    api.post<DataEnvelope<SaleComment>>(`/api/tickets/${id}/comments`, {
+      body,
+      fileIds,
+    }),
+  uploadFile: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post<DataEnvelope<SaleFile>>(`/api/tickets/${id}/files`, form);
+  },
+  removeFile: (id: string, fileId: string) =>
+    api.delete<void>(`/api/tickets/${id}/files/${fileId}`),
+  downloadFile: (id: string, fileId: string) =>
+    download(`/api/tickets/${id}/files/${fileId}/download`),
+};
+
 export const projectsApi = {
   list: (params: {
     page?: number;
@@ -344,12 +389,18 @@ export const usersApi = {
     api.post<void>(`/api/users/${id}/reset-password`, { newPassword }),
 };
 
+export const telegramApi = {
+  status: () => api.get<DataEnvelope<TelegramStatus>>('/api/telegram/status'),
+  unlink: () => api.post<{ message: string }>('/api/telegram/unlink'),
+  test: () => api.post<{ message: string }>('/api/telegram/test'),
+};
+
 export const settingsApi = {
   profile: () => api.get<DataEnvelope<ProfileResponse>>('/api/settings/profile'),
-  updateProfile: (name: string) =>
+  updateProfile: (values: { name: string; phone?: string }) =>
     api.patch<DataEnvelope<{ user: PublicUser }> & { message: string }>(
       '/api/settings/profile',
-      { name },
+      values,
     ),
   updatePreferences: (themePreference: ThemePreference) =>
     api.patch<DataEnvelope<{ user: PublicUser }>>('/api/settings/preferences', {

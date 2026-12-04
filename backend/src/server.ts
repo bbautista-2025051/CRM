@@ -2,6 +2,7 @@ import { app } from './app';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { prisma } from './config/prisma';
+import { configureTelegramWebhook } from './modules/telegram/telegram.service';
 
 const server = app.listen(env.PORT, () => {
   logger.info(
@@ -10,9 +11,11 @@ const server = app.listen(env.PORT, () => {
       environment: env.NODE_ENV,
       appUrl: env.appUrl,
       googleEnabled: env.googleEnabled,
+      telegramEnabled: env.telegramEnabled,
     },
     'API del CRM iniciada',
   );
+  void configureTelegramWebhook();
 });
 
 const shutdown = (signal: string) => {

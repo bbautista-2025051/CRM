@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
   Camera,
@@ -15,6 +15,7 @@ import {
   Moon,
   Palette,
   Save,
+  Send,
   ShieldCheck,
   Smartphone,
   Sun,
@@ -29,7 +30,7 @@ import { useConfirm } from '@/providers/ConfirmProvider';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { brand } from '@/config/brand';
 import { useProfile, useSessions } from '@/hooks/queries';
-import { authApi, settingsApi } from '@/lib/endpoints';
+import { authApi, settingsApi, telegramApi } from '@/lib/endpoints';
 import { ApiError, getFieldErrors } from '@/lib/api';
 import {
   changePasswordSchema,
@@ -54,7 +55,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import type { ThemePreference, UserStatus } from '@/types';
 
-type TabValue = 'profile' | 'security' | 'preferences' | 'sessions' | 'google';
+type TabValue = 'profile' | 'security' | 'preferences' | 'sessions' | 'google' | 'telegram';
 
 const TABS: Array<{ value: TabValue; label: string }> = [
   { value: 'profile', label: 'Perfil' },
@@ -62,6 +63,7 @@ const TABS: Array<{ value: TabValue; label: string }> = [
   { value: 'preferences', label: 'Preferencias' },
   { value: 'sessions', label: 'Sesiones' },
   { value: 'google', label: 'Google' },
+  { value: 'telegram', label: 'Telegram' },
 ];
 
 const themeOptions: Array<{
@@ -157,16 +159,19 @@ export const SettingsPage = () => {
 
   const profileForm = useForm<ProfileValues>({
     resolver: zodResolver(profileSchema),
-    defaultValues: { name: currentUser?.name ?? '' },
+    defaultValues: { name: currentUser?.name ?? '', phone: currentUser?.phone ?? '' },
   });
 
   useEffect(() => {
     if (currentUser?.name) {
-      profileForm.reset({ name: currentUser.name });
+      profileForm.reset({
+        name: currentUser.name,
+        phone: currentUser.phone ?? '',
+      });
     }
-    // Solo sincroniza cuando cambia el nombre del servidor.
+    // Solo sincroniza cuando cambian los datos del servidor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.name]);
+  }, [currentUser?.name, currentUser?.phone]);
 
   const passwordForm = useForm<ChangePasswordValues>({
     resolver: zodResolver(changePasswordSchema),
@@ -179,7 +184,7 @@ export const SettingsPage = () => {
 
   const updateProfile = useMutation({
     mutationFn: async (values: ProfileValues) =>
-      settingsApi.updateProfile(values.name),
+      settingsApi.updateProfile({ name: values.name, phone: values.phone }),
     onSuccess: (response) => {
       updateUser(response.data.user);
       success('Perfil actualizado', response.message);
@@ -218,6 +223,40 @@ export const SettingsPage = () => {
     onError: (error) => {
       toastError(
         'No se pudo eliminar la foto',
+        error instanceof ApiError ? error.message : 'Inténtalo de nuevo.',
+      );
+    },
+  });
+
+  const telegramQuery = useQuery({
+    queryKey: ['settings', 'telegram'],
+    queryFn: () => telegramApi.status(),
+  });
+  const telegram = telegramQuery.data?.data;
+
+  const unlinkTelegram = useMutation({
+    mutationFn: () => telegramApi.unlink(),
+    onSuccess: (response) => {
+      success('Telegram desvinculado', response.message);
+      void queryClient.invalidateQueries({ queryKey: ['settings', 'telegram'] });
+      refreshProfile();
+    },
+    onError: (error) => {
+      toastError(
+        'No se pudo desvincular',
+        error instanceof ApiError ? error.message : 'Inténtalo de nuevo.',
+      );
+    },
+  });
+
+  const testTelegram = useMutation({
+    mutationFn: () => telegramApi.test(),
+    onSuccess: (response) => {
+      success('Mensaje enviado', response.message);
+    },
+    onError: (error) => {
+      toastError(
+        'No se pudo enviar la prueba',
         error instanceof ApiError ? error.message : 'Inténtalo de nuevo.',
       );
     },
@@ -483,6 +522,21 @@ export const SettingsPage = () => {
                       autoComplete="name"
                       invalid={Boolean(profileForm.formState.errors.name)}
                       {...profileForm.register('name')}
+                    />
+                  </Field>
+                  <Field
+                    label="Teléfono (Telegram)"
+                    htmlFor="profile-phone"
+                    error={profileForm.formState.errors.phone?.message}
+                    hint="Vincúlalo desde la pestaña Telegram para recibir notificaciones."
+                  >
+                    <Input
+                      id="profile-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      placeholder="+52 55 1234 5678"
+                      invalid={Boolean(profileForm.formState.errors.phone)}
+                      {...profileForm.register('phone')}
                     />
                   </Field>
                   <Field
@@ -921,6 +975,126 @@ export const SettingsPage = () => {
                 </span>
                 . La integración no se ha validado en vivo sin credenciales reales.
               </p>
+            </CardBody>
+          </>
+        ) : null}
+
+        {tab === 'telegram' ? (
+          <>
+            <CardHeader
+              title="Notificaciones por Telegram"
+              description="Recibe en tu teléfono las notificaciones de tareas y recordatorios del CRM."
+            />
+            <CardBody className="space-y-5">
+              {telegramQuery.isLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-20 w-full" />
+                  <Skeleton className="h-10 w-48" />
+                </div>
+              ) : telegramQuery.isError ? (
+                <ErrorState
+                  error={telegramQuery.error}
+                  onRetry={() => void telegramQuery.refetch()}
+                />
+              ) : (
+                <>
+                  {!telegram?.enabled ? (
+                    <Alert variant="info" title="Telegram no está configurado">
+                      Un administrador debe configurar el token del bot de Telegram en el
+                      servidor para habilitar esta opción.
+                    </Alert>
+                  ) : null}
+
+                  <div className="flex flex-col gap-4 rounded-xl border border-line p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-elevated text-muted">
+                        <Send className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
+                          {telegram?.linked ? 'Telegram vinculado' : 'Telegram no vinculado'}
+                          {telegram?.linked ? <Badge tone="success">Activo</Badge> : null}
+                        </p>
+                        <p className="mt-1 max-w-lg text-xs leading-5 text-muted">
+                          {telegram?.phone
+                            ? `Número registrado: ${telegram.phone}`
+                            : 'Aún no registras un teléfono. Agrégalo en la pestaña Perfil.'}
+                        </p>
+                        {telegram?.linked && telegram?.linkedAt ? (
+                          <p className="mt-1 text-[11px] text-muted">
+                            Vinculado el {formatDateTime(telegram.linkedAt)}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {telegram?.enabled && telegram?.botUsername && !telegram?.linked ? (
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            window.open(
+                              `https://t.me/${telegram.botUsername}`,
+                              '_blank',
+                              'noopener,noreferrer',
+                            )
+                          }
+                          leftIcon={<Send className="h-4 w-4" />}
+                        >
+                          Abrir bot
+                        </Button>
+                      ) : null}
+                      {telegram?.linked ? (
+                        <>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => testTelegram.mutate()}
+                            loading={testTelegram.isPending}
+                            leftIcon={<Check className="h-4 w-4" />}
+                          >
+                            Enviar prueba
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={() => unlinkTelegram.mutate()}
+                            loading={unlinkTelegram.isPending}
+                            leftIcon={<Unlink className="h-4 w-4" />}
+                          >
+                            Desvincular
+                          </Button>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-line bg-elevated/40 p-4">
+                    <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <Smartphone className="h-4 w-4 text-brand" /> Cómo vincular tu teléfono
+                    </p>
+                    <ol className="mt-2 space-y-1.5 text-xs leading-5 text-muted">
+                      <li>1. Guarda tu número en la pestaña Perfil.</li>
+                      <li>
+                        2. Abre el bot{telegram?.botUsername ? ` @${telegram.botUsername}` : ''}{' '}
+                        en Telegram y pulsa Iniciar.
+                      </li>
+                      <li>3. Comparte tu número con el botón “Compartir mi número”.</li>
+                      <li>
+                        4. El CRM valida el número y desde ese momento recibirás aquí tus
+                        notificaciones.
+                      </li>
+                    </ol>
+                  </div>
+
+                  <p className="text-[11px] text-muted">
+                    Estado del proveedor:{' '}
+                    <span className="font-medium text-ink">
+                      {telegram?.enabled ? 'Configurado en el servidor' : 'No configurado'}
+                    </span>
+                    .
+                  </p>
+                </>
+              )}
             </CardBody>
           </>
         ) : null}

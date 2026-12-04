@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   FileSpreadsheet,
   FileText,
   Plus,
+  Ticket,
   Trash2,
   Wallet,
   X,
@@ -25,11 +26,12 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/providers/AuthProvider';
 import { useConfirm } from '@/providers/ConfirmProvider';
 import { useToast } from '@/providers/ToastProvider';
-import { salesApi, unwrap } from '@/lib/endpoints';
+import { ticketsApi, unwrap } from '@/lib/endpoints';
 import { ApiError } from '@/lib/api';
 import { formatBytes, formatDateTime } from '@/lib/format';
+import { NewTicketModal } from '@/components/tickets/NewTicketModal';
 import type { BadgeTone } from '@/components/ui/Badge';
-import type { Sale, SaleComment, SaleFile, TicketStage } from '@/types';
+import type { SaleComment, SaleFile, TicketStage } from '@/types';
 
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
@@ -109,36 +111,42 @@ export const TicketDetailPage = () => {
   const { success, error: toastError } = useToast();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { id: saleId } = useParams();
+  const { id: ticketId } = useParams();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stagedFilesRef = useRef<SaleFile[]>([]);
   const isMountedRef = useRef(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [stagedFiles, setStagedFiles] = useState<SaleFile[]>([]);
+  const [newTicketOpen, setNewTicketOpen] = useState(false);
 
-  const saleQuery = useQuery({
-    queryKey: ['sales', 'detail', saleId],
-    queryFn: async () => unwrap(await salesApi.get(saleId!)),
-    enabled: Boolean(saleId),
+  const ticketQuery = useQuery({
+    queryKey: ['tickets', 'detail', ticketId],
+    queryFn: async () => unwrap(await ticketsApi.get(ticketId!)),
+    enabled: Boolean(ticketId),
   });
 
   const commentsQuery = useQuery({
-    queryKey: ['sales', 'comments', saleId],
-    queryFn: async () => unwrap(await salesApi.listComments(saleId!)),
-    enabled: Boolean(saleId),
+    queryKey: ['tickets', 'comments', ticketId],
+    queryFn: async () => unwrap(await ticketsApi.listComments(ticketId!)),
+    enabled: Boolean(ticketId),
   });
 
-  const sale = saleQuery.data;
-  const stage = (sale?.ticketStage ?? 'IN_PROGRESS') as TicketStage;
+  const ticket = ticketQuery.data;
+  const sale = ticket?.sale;
+  const stage = (ticket?.stage ?? 'IN_PROGRESS') as TicketStage;
+
+  const invalidateTickets = () => {
+    void queryClient.invalidateQueries({ queryKey: ['tickets'] });
+    void queryClient.invalidateQueries({ queryKey: ['sales'] });
+  };
 
   const updateStage = useMutation({
     mutationFn: (nextStage: TicketStage) =>
-      salesApi.updateTicket(saleId!, { ticketStage: nextStage }),
+      ticketsApi.update(ticketId!, { stage: nextStage }),
     onSuccess: () => {
       success('Etapa del ticket actualizada');
-      void queryClient.invalidateQueries({ queryKey: ['sales', 'detail', saleId] });
-      void queryClient.invalidateQueries({ queryKey: ['sales'] });
+      invalidateTickets();
     },
     onError: (error) => {
       toastError(
@@ -148,12 +156,27 @@ export const TicketDetailPage = () => {
     },
   });
 
+  const deleteTicket = useMutation({
+    mutationFn: () => ticketsApi.remove(ticketId!),
+    onSuccess: () => {
+      success('Ticket eliminado', 'El ticket se eliminó correctamente.');
+      invalidateTickets();
+      navigate('/tickets');
+    },
+    onError: (error) => {
+      toastError(
+        'No se pudo eliminar el ticket',
+        error instanceof ApiError ? error.message : 'Inténtalo de nuevo.',
+      );
+    },
+  });
+
   const uploadFile = useMutation({
-    mutationFn: (file: File) => salesApi.uploadFile(saleId!, file),
+    mutationFn: (file: File) => ticketsApi.uploadFile(ticketId!, file),
     onSuccess: (response) => {
       const file = response.data;
       if (!isMountedRef.current) {
-        void salesApi.removeFile(saleId!, file.id).catch(() => undefined);
+        void ticketsApi.removeFile(ticketId!, file.id).catch(() => undefined);
         return;
       }
       stagedFilesRef.current = [...stagedFilesRef.current, file];
@@ -175,18 +198,18 @@ export const TicketDetailPage = () => {
       stagedFilesRef.current = [];
       void Promise.all(
         filesToRemove.map((file) =>
-          salesApi.removeFile(saleId!, file.id).then(
+          ticketsApi.removeFile(ticketId!, file.id).then(
             () => null,
             (error: unknown) => error,
           ),
         ),
       );
     };
-  }, [saleId]);
+  }, [ticketId]);
 
   const createComment = useMutation({
     mutationFn: (body: string) =>
-      salesApi.createComment(saleId!, body, stagedFiles.map((file) => file.id)),
+      ticketsApi.createComment(ticketId!, body, stagedFiles.map((file) => file.id)),
     onSuccess: (response) => {
       success(
         'Comentario agregado',
@@ -198,11 +221,9 @@ export const TicketDetailPage = () => {
       setStagedFiles([]);
       stagedFilesRef.current = [];
       void queryClient.invalidateQueries({
-        queryKey: ['sales', 'comments', saleId],
+        queryKey: ['tickets', 'comments', ticketId],
       });
-      void queryClient.invalidateQueries({
-        queryKey: ['projects', 'comments'],
-      });
+      void queryClient.invalidateQueries({ queryKey: ['projects', 'comments'] });
     },
     onError: (error) => {
       toastError(
@@ -213,14 +234,12 @@ export const TicketDetailPage = () => {
   });
 
   const deleteFile = useMutation({
-    mutationFn: (fileId: string) => salesApi.removeFile(saleId!, fileId),
+    mutationFn: (fileId: string) => ticketsApi.removeFile(ticketId!, fileId),
     onSuccess: () => {
       void queryClient.invalidateQueries({
-        queryKey: ['sales', 'comments', saleId],
+        queryKey: ['tickets', 'comments', ticketId],
       });
-      void queryClient.invalidateQueries({
-        queryKey: ['projects', 'comments'],
-      });
+      void queryClient.invalidateQueries({ queryKey: ['projects', 'comments'] });
     },
     onError: (error) => {
       toastError(
@@ -239,7 +258,7 @@ export const TicketDetailPage = () => {
 
   const onDownloadFile = async (file: SaleFile) => {
     try {
-      const blob = await salesApi.downloadFile(saleId!, file.id);
+      const blob = await ticketsApi.downloadFile(ticketId!, file.id);
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -281,28 +300,51 @@ export const TicketDetailPage = () => {
     if (body) createComment.mutate(body);
   };
 
-  const goBack = () => {
-    navigate('/tickets');
+  const canManageTicket = ticket
+    ? user?.role === 'ADMIN' ||
+      user?.role === 'GERENTE' ||
+      user?.role === 'OPERACIONES' ||
+      ticket.sale.owner?.id === user?.id
+    : false;
+
+  const onDeleteTicket = async () => {
+    if (!ticket) return;
+    const accepted = await confirm({
+      title: `Eliminar el ticket ${ticket.ticketNumber}`,
+      description:
+        'El ticket se eliminará. Sus comentarios y archivos se conservarán en el historial de la venta. Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar ticket',
+      cancelLabel: 'Volver',
+      variant: 'danger',
+    });
+    if (accepted) deleteTicket.mutate();
   };
+
+  const goBack = () => navigate('/tickets');
 
   return (
     <div className="space-y-5">
       <PageHeader
         title={
-          sale
-            ? `Ticket de la venta ${sale.saleNumber}`
-            : saleId
-              ? `Ticket ${saleId}`
-              : 'Ticket'
+          sale ? (
+            <Link
+              to={`/negocio/venta/${sale.id}`}
+              className="text-ink hover:underline"
+            >
+              {sale.company?.name ?? 'Sin empresa'} · Venta {sale.saleNumber}
+            </Link>
+          ) : (
+            'Venta'
+          )
         }
         description={
-          sale?.ticketNumber
-            ? `No. Ticket ${sale.ticketNumber} · ${sale.company?.name ?? 'Sin empresa'}`
+          sale
+            ? `Ticket ${ticket?.ticketNumber ?? ticketId ?? ''}`
             : 'Detalle del ticket'
         }
         breadcrumbs={[
           { label: 'Tickets', to: '/tickets' },
-          { label: sale?.ticketNumber ?? 'Ticket' },
+          { label: ticket?.ticketNumber ?? 'Ticket' },
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -313,7 +355,7 @@ export const TicketDetailPage = () => {
             >
               Volver a tickets
             </Button>
-            {sale && (
+            {sale ? (
               <Button
                 variant="secondary"
                 onClick={() => navigate(`/negocio/venta/${sale.id}`)}
@@ -321,21 +363,38 @@ export const TicketDetailPage = () => {
               >
                 Ver venta
               </Button>
-            )}
+            ) : null}
+            {sale ? (
+              <Button
+                onClick={() => setNewTicketOpen(true)}
+                disabled={deleteTicket.isPending}
+                leftIcon={<Ticket className="h-4 w-4" />}
+              >
+                Nuevo ticket
+              </Button>
+            ) : null}
+            {ticket && canManageTicket ? (
+              <Button
+                variant="danger"
+                onClick={() => void onDeleteTicket()}
+                disabled={deleteTicket.isPending}
+                loading={deleteTicket.isPending}
+                leftIcon={<Trash2 className="h-4 w-4" />}
+              >
+                Eliminar ticket
+              </Button>
+            ) : null}
           </div>
         }
       />
 
-      {saleQuery.isLoading ? (
+      {ticketQuery.isLoading ? (
         <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
           <Skeleton className="h-56 w-full" />
           <Skeleton className="h-72 w-full" />
         </div>
-      ) : saleQuery.isError || !sale ? (
-        <ErrorState
-          error={saleQuery.error}
-          onRetry={() => void saleQuery.refetch()}
-        />
+      ) : ticketQuery.isError || !ticket ? (
+        <ErrorState error={ticketQuery.error} onRetry={() => void ticketQuery.refetch()} />
       ) : (
         <Card>
           <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -345,9 +404,7 @@ export const TicketDetailPage = () => {
               </div>
 
               <RowInline label="No. Ticket">
-                <span className="font-mono font-semibold">
-                  {sale.ticketNumber?.trim() || 'Sin número'}
-                </span>
+                <span className="font-mono font-semibold">{ticket.ticketNumber}</span>
               </RowInline>
 
               <div className="border-b border-line px-4 py-3">
@@ -355,9 +412,7 @@ export const TicketDetailPage = () => {
                   <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
                     Etapa
                   </p>
-                  <Badge tone={STAGE_TONES[stage]} dot>
-                    {STAGE_LABELS[stage]}
-                  </Badge>
+                  <Badge tone={STAGE_TONES[stage]} dot>{STAGE_LABELS[stage]}</Badge>
                 </div>
                 <div className="mt-3 space-y-1.5">
                   {STAGE_OPTIONS.map(({ value, label, icon: Icon }) => {
@@ -385,16 +440,64 @@ export const TicketDetailPage = () => {
                 </div>
               </div>
 
+              <div className="border-b border-line px-4 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Tickets de esta venta
+                  </p>
+                  <span className="text-[11px] text-muted">
+                    {ticket.sale.tickets.length}
+                  </span>
+                </div>
+                <div className="mt-2 space-y-1">
+                  {ticket.sale.tickets.map((item) => {
+                    const active = item.id === ticket.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => navigate(`/tickets/${item.id}`)}
+                        className={`focus-ring flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                          active
+                            ? 'bg-brand/10 font-semibold text-ink'
+                            : 'text-muted hover:bg-elevated hover:text-ink'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Ticket className="h-3.5 w-3.5" />
+                          <span className="font-mono">{item.ticketNumber}</span>
+                        </span>
+                        <Badge tone={STAGE_TONES[item.stage]} dot>
+                          {STAGE_LABELS[item.stage]}
+                        </Badge>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setNewTicketOpen(true)}
+                    className="focus-ring flex w-full items-center gap-2 rounded-lg border border-dashed border-line px-2.5 py-2 text-left text-xs text-muted transition hover:border-brand/40 hover:text-ink"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Agregar otro ticket
+                  </button>
+                </div>
+              </div>
+
               <RowInline label="Venta">
-                <span className="font-mono">{sale.saleNumber}</span>
+                <span className="font-mono">{ticket.sale.saleNumber}</span>
               </RowInline>
               <RowInline label="Cliente">
-                {sale.client
-                  ? `${sale.client.firstName} ${sale.client.lastName}`
+                {ticket.sale.client
+                  ? `${ticket.sale.client.firstName} ${ticket.sale.client.lastName}`
                   : 'Sin cliente'}
               </RowInline>
-              <RowInline label="Empresa">{sale.company?.name ?? 'Sin empresa'}</RowInline>
-              <RowInline label="Responsable">{sale.owner?.name ?? '—'}</RowInline>
+              <RowInline label="Empresa">
+                {ticket.sale.company?.name ?? 'Sin empresa'}
+              </RowInline>
+              <RowInline label="Responsable">
+                {ticket.assignee?.name ?? ticket.sale.owner?.name ?? '—'}
+              </RowInline>
             </aside>
 
             <section className="space-y-4" aria-labelledby="ticket-comments-heading">
@@ -405,7 +508,7 @@ export const TicketDetailPage = () => {
                 <p className="mt-1 text-xs text-muted">
                   Adjunta archivos de Microsoft Office (.doc, .docx, .xls, .xlsx, .ppt,
                   .pptx), ZIP y cualquier otro tipo. Máximo 10 archivos de 10 MB por
-                  comentario.
+                  comentario. Cada ticket tiene su propia conversación.
                 </p>
               </div>
 
@@ -437,7 +540,7 @@ export const TicketDetailPage = () => {
                       rows={3}
                       maxLength={4000}
                       placeholder="Comentario para agregar…"
-                      className="mt-2 w-full resize-y rounded-[10px] border border-line bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-brand/15"
+                      className="mt-2 w-full resize-y rounded-[10px] border border-line bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/15"
                     />
 
                     {stagedFiles.length ? (
@@ -448,15 +551,10 @@ export const TicketDetailPage = () => {
                             className="flex max-w-full items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-ink"
                           >
                             <FileIcon className="h-3.5 w-3.5 shrink-0 text-muted" />
-                            <span
-                              className="max-w-[200px] truncate"
-                              title={file.originalName}
-                            >
+                            <span className="max-w-[200px] truncate" title={file.originalName}>
                               {file.originalName}
                             </span>
-                            <span className="shrink-0 text-muted">
-                              {formatBytes(file.size)}
-                            </span>
+                            <span className="shrink-0 text-muted">{formatBytes(file.size)}</span>
                             <button
                               type="button"
                               onClick={() => void onDeleteFile(file)}
@@ -556,9 +654,7 @@ export const TicketDetailPage = () => {
                                     >
                                       {file.originalName}
                                     </p>
-                                    <p className="text-[10px] text-muted">
-                                      {formatBytes(file.size)}
-                                    </p>
+                                    <p className="text-[10px] text-muted">{formatBytes(file.size)}</p>
                                   </div>
                                   <button
                                     type="button"
@@ -589,14 +685,25 @@ export const TicketDetailPage = () => {
                 </ol>
               ) : (
                 <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
-                  Todavía no hay comentarios. Agrega el primero para iniciar el seguimiento del
-                  ticket.
+                  Todavía no hay comentarios. Agrega el primero para iniciar el seguimiento de
+                  este ticket.
                 </p>
               )}
             </section>
           </div>
         </Card>
       )}
+      {sale ? (
+        <NewTicketModal
+          open={newTicketOpen}
+          onClose={() => setNewTicketOpen(false)}
+          saleId={sale.id}
+          onCreated={(created) => {
+            invalidateTickets();
+            navigate(`/tickets/${created.id}`);
+          }}
+        />
+      ) : null}
     </div>
   );
 };

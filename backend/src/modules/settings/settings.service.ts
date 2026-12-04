@@ -6,10 +6,14 @@ import { toPublicUser, type PublicUser } from '../../utils/serializers';
 export const updateProfile = async (
   userId: string,
   name: string,
+  phone?: string,
 ): Promise<PublicUser> => {
   const user = await prisma.user.update({
     where: { id: userId },
-    data: { name },
+    data: {
+      name,
+      ...(phone !== undefined ? { phone: phone.trim() || null } : {}),
+    },
   });
 
   await logActivity({

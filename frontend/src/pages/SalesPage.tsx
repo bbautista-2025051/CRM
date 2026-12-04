@@ -242,7 +242,7 @@ export const SalesPage = () => {
         description="Registra y confirma operaciones. Solo las ventas confirmadas cuentan como ingresos."
         actions={
           <Button onClick={openCreate} leftIcon={<Plus className="h-4 w-4" />}>
-            Registrar venta
+            Registrar Oportunidad
           </Button>
         }
       />
@@ -408,7 +408,7 @@ export const SalesPage = () => {
                   onClick={openCreate}
                   leftIcon={<Plus className="h-4 w-4" />}
                 >
-                  Registrar venta
+                  Registrar Oportunidad
                 </Button>
               )
             }
