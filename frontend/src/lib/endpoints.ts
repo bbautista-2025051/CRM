@@ -319,6 +319,8 @@ export const projectsApi = {
     api.patch<DataEnvelope<ProjectTask>>(`/api/projects/${projectId}/tasks/${taskId}`, payload),
   removeTask: (projectId: string, taskId: string) =>
     api.delete<void>(`/api/projects/${projectId}/tasks/${taskId}`),
+  createTicket: (projectId: string, assigneeId: string) =>
+    api.post<DataEnvelope<Ticket>>(`/api/projects/${projectId}/tickets`, { assigneeId }),
   listFiles: (projectId: string) =>
     api.get<DataEnvelope<ProjectFile[]>>(`/api/projects/${projectId}/files`),
   listComments: (projectId: string) =>
@@ -449,6 +451,76 @@ export const notificationsApi = {
     api.patch<DataEnvelope<Notification>>(`/api/notifications/${id}/read`),
   markAllRead: () =>
     api.patch<DataEnvelope<{ updated: number }>>('/api/notifications/read-all'),
+};
+
+export const financeApi = {
+  dashboard: (params: Record<string, string | number | undefined> = {}) =>
+    api.get<DataEnvelope<any>>(`/api/finance/dashboard${buildQuery(params)}`),
+  profitability: (params: Record<string, string | number | undefined> = {}) =>
+    api.get<DataEnvelope<any>>(`/api/finance/profitability${buildQuery(params)}`),
+  invoices: (params: Record<string, string | number | undefined> = {}) =>
+    api.get<{ data: any[]; meta: any }>(`/api/finance/invoices${buildQuery(params)}`),
+  invoice: (id: string) => api.get<DataEnvelope<any>>(`/api/finance/invoices/${id}`),
+  createInvoice: (payload: Record<string, unknown>) =>
+    api.post<DataEnvelope<any> & { message: string }>('/api/finance/invoices', payload),
+  updateInvoice: (id: string, payload: Record<string, unknown>) =>
+    api.patch<DataEnvelope<any> & { message: string }>(`/api/finance/invoices/${id}`, payload),
+  voidInvoice: (id: string) =>
+    api.delete<DataEnvelope<any> & { message: string }>(`/api/finance/invoices/${id}`),
+  addInvoicePayment: (id: string, payload: Record<string, unknown>) =>
+    api.post<DataEnvelope<any> & { message: string }>(
+      `/api/finance/invoices/${id}/payments`,
+      payload,
+    ),
+  receivables: (params: Record<string, string | number | undefined> = {}) =>
+    api.get<{ data: any[]; meta: any; summary: any }>(
+      `/api/finance/receivables${buildQuery(params)}`,
+    ),
+  payables: (params: Record<string, string | number | undefined> = {}) =>
+    api.get<{ data: any[]; meta: any; summary: any }>(
+      `/api/finance/payables${buildQuery(params)}`,
+    ),
+  createPayable: (payload: Record<string, unknown>) =>
+    api.post<DataEnvelope<any> & { message: string }>('/api/finance/payables', payload),
+  updatePayable: (id: string, payload: Record<string, unknown>) =>
+    api.patch<DataEnvelope<any> & { message: string }>(`/api/finance/payables/${id}`, payload),
+  voidPayable: (id: string) =>
+    api.delete<DataEnvelope<any> & { message: string }>(`/api/finance/payables/${id}`),
+  addPayablePayment: (id: string, payload: Record<string, unknown>) =>
+    api.post<DataEnvelope<any> & { message: string }>(
+      `/api/finance/payables/${id}/payments`,
+      payload,
+    ),
+  projects: (params: Record<string, string | number | undefined> = {}) =>
+    api.get<DataEnvelope<any>>(`/api/finance/projects${buildQuery(params)}`),
+  project: (id: string, params: Record<string, string | number | undefined> = {}) =>
+    api.get<DataEnvelope<any>>(`/api/finance/projects/${id}${buildQuery(params)}`),
+  addProjectCost: (id: string, payload: Record<string, unknown>) =>
+    api.post<DataEnvelope<any> & { message: string }>(`/api/finance/projects/${id}/costs`, payload),
+  updateProjectCost: (id: string, payload: Record<string, unknown>) =>
+    api.patch<DataEnvelope<any> & { message: string }>(`/api/finance/project-costs/${id}`, payload),
+  deleteProjectCost: (id: string) =>
+    api.delete<DataEnvelope<any> & { message: string }>(`/api/finance/project-costs/${id}`),
+  expenses: (params: Record<string, string | number | undefined> = {}) =>
+    api.get<{ data: any[]; meta: any; summary: any }>(
+      `/api/finance/expenses${buildQuery(params)}`,
+    ),
+  createExpense: (payload: Record<string, unknown>) =>
+    api.post<DataEnvelope<any> & { message: string }>('/api/finance/expenses', payload),
+  updateExpense: (id: string, payload: Record<string, unknown>) =>
+    api.patch<DataEnvelope<any> & { message: string }>(`/api/finance/expenses/${id}`, payload),
+  deleteExpense: (id: string) =>
+    api.delete<DataEnvelope<any> & { message: string }>(`/api/finance/expenses/${id}`),
+  taxes: (params: Record<string, string | number | undefined> = {}) =>
+    api.get<{ data: any[]; meta: any; summary: any }>(
+      `/api/finance/taxes${buildQuery(params)}`,
+    ),
+  createTax: (payload: Record<string, unknown>) =>
+    api.post<DataEnvelope<any> & { message: string }>('/api/finance/taxes', payload),
+  updateTax: (id: string, payload: Record<string, unknown>) =>
+    api.patch<DataEnvelope<any> & { message: string }>(`/api/finance/taxes/${id}`, payload),
+  deleteTax: (id: string) =>
+    api.delete<DataEnvelope<any> & { message: string }>(`/api/finance/taxes/${id}`),
 };
 
 export { unwrap };

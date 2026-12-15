@@ -31,11 +31,19 @@ const linkedProjectFileSelect = {
   uploadedBy: { select: { id: true, name: true, avatarUrl: true } },
 } satisfies Prisma.ProjectFileSelect;
 
+const commentKey = (comment: {
+  authorId: string | null;
+  body: string;
+  createdAt: Date;
+}): string =>
+  `${comment.authorId ?? ''}|${comment.body}|${Math.floor(comment.createdAt.getTime() / 10_000)}`;
+
 const findSale = async (saleId: string) => {
   const sale = await prisma.sale.findUnique({
     where: { id: saleId },
     select: {
       id: true,
+      projectId: true,
       opportunity: {
         select: {
           project: { select: { id: true, name: true } },
@@ -49,12 +57,14 @@ const findSale = async (saleId: string) => {
 
 export const listSaleComments = async (saleId: string, ticketId?: string | null) => {
   const sale = await findSale(saleId);
-  const linkedProjectId = sale.opportunity?.project?.id;
-  const onlyTicket = ticketId !== undefined;
+  // La venta puede estar vinculada al proyecto de forma directa o a través
+  // de su oportunidad; ambos casos comparten la misma conversación.
+  const linkedProjectId = sale.projectId ?? sale.opportunity?.project?.id;
+  void ticketId;
 
   const [saleComments, projectComments] = await Promise.all([
     prisma.saleComment.findMany({
-      where: { saleId, ...(onlyTicket ? { ticketId } : {}) },
+      where: { saleId },
       orderBy: { createdAt: 'desc' },
       include: {
         author: { select: { id: true, name: true, avatarUrl: true } },
@@ -73,9 +83,7 @@ export const listSaleComments = async (saleId: string, ticketId?: string | null)
       : Promise.resolve([]),
   ]);
 
-  // La conversación de un ticket es independiente: no se mezclan los
-  // comentarios del proyecto vinculado a la venta.
-  if (onlyTicket || !projectComments.length) {
+  if (!projectComments.length) {
     return saleComments;
   }
 
@@ -88,7 +96,17 @@ export const listSaleComments = async (saleId: string, ticketId?: string | null)
     })),
   }));
 
-  return [...saleComments, ...mappedProjectComments].sort(
+  // Los comentarios creados desde la venta se replican en el proyecto; se
+  // omiten esas copias para no mostrarlos dos veces.
+  const seen = new Set(saleComments.map(commentKey));
+  const uniqueProjectComments = mappedProjectComments.filter((comment) => {
+    const key = commentKey(comment);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return [...saleComments, ...uniqueProjectComments].sort(
     (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
   );
 };
@@ -120,10 +138,11 @@ export const createSaleComment = async (
 
     // Si la venta pertenece a un proyecto, se replica el comentario en el
     // proyecto para que lo vean todos desde cualquier caja del mismo proyecto.
-    if (sale.opportunity?.project?.id) {
+    const linkedProjectId = sale.projectId ?? sale.opportunity?.project?.id;
+    if (linkedProjectId) {
       await tx.projectComment.create({
         data: {
-          projectId: sale.opportunity.project.id,
+          projectId: linkedProjectId,
           authorId: actor.id,
           body,
         },

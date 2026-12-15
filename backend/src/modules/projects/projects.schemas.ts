@@ -64,6 +64,10 @@ export const updateTaskSchema = taskBodySchema
     message: 'Envía al menos un campo para actualizar',
   });
 
+export const projectTicketBodySchema = z.object({
+  assigneeId: z.string().uuid('Selecciona un responsable para el ticket'),
+});
+
 export const projectTaskParamsSchema = z.object({
   projectId: z.string().uuid('El identificador del proyecto no es válido'),
   taskId: z.string().uuid('El identificador de la tarea no es válido'),

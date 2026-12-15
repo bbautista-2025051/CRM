@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
@@ -475,14 +475,32 @@ export const OpportunitiesPage = () => {
                             </span>
                             <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted">
                               <Building2 className="h-3 w-3 shrink-0" />
-                              {opportunity.company?.name ?? 'Sin empresa'}
+                              {opportunity.company ? (
+                                <Link
+                                  to={`/companies/${opportunity.company.id}`}
+                                  onClick={(event) => event.stopPropagation()}
+                                  className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                                >
+                                  {opportunity.company.name}
+                                </Link>
+                              ) : (
+                                'Sin empresa'
+                              )}
                             </span>
                           </span>
                         </td>
                         <td className="max-w-[180px] truncate text-xs text-muted">
-                          {opportunity.client
-                            ? `${opportunity.client.firstName} ${opportunity.client.lastName}`
-                            : '—'}
+                          {opportunity.client ? (
+                            <Link
+                              to={`/clients/${opportunity.client.id}`}
+                              onClick={(event) => event.stopPropagation()}
+                              className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                            >
+                              {opportunity.client.firstName} {opportunity.client.lastName}
+                            </Link>
+                          ) : (
+                            '—'
+                          )}
                         </td>
                         <td>
                           <span className="inline-flex items-center gap-2 text-xs text-muted">

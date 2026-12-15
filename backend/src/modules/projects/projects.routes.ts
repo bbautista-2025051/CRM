@@ -11,6 +11,7 @@ import {
   projectFileParamsSchema,
   projectListQuerySchema,
   projectTaskParamsSchema,
+  projectTicketBodySchema,
   taskBodySchema,
   updateProjectSchema,
   updateTaskSchema,
@@ -64,6 +65,13 @@ projectsRouter.delete(
   csrfProtection,
   validate({ params: projectTaskParamsSchema }),
   controller.removeTask,
+);
+
+projectsRouter.post(
+  '/:id/tickets',
+  csrfProtection,
+  validate({ params: idParamSchema, body: projectTicketBodySchema }),
+  controller.createTicket,
 );
 
 projectsRouter.get('/:id/comments', validate({ params: idParamSchema }), controller.listComments);

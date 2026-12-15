@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -270,7 +270,16 @@ export const ProjectsPage = () => {
                         </div>
                       </td>
                       <td className="max-w-[180px] truncate text-xs text-muted">
-                        {project.company?.name ?? '—'}
+                        {project.company ? (
+                          <Link
+                            to={`/companies/${project.company.id}`}
+                            className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                          >
+                            {project.company.name}
+                          </Link>
+                        ) : (
+                          '-'
+                        )}
                       </td>
                       <td>
                         <span className="inline-flex items-center gap-2 text-xs text-muted">

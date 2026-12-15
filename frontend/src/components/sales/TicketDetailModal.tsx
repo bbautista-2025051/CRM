@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -348,11 +349,29 @@ export const TicketDetailModal = ({
               <span className="font-mono">{sale.saleNumber}</span>
             </RowInline>
             <RowInline label="Cliente">
-              {sale.client
-                ? `${sale.client.firstName} ${sale.client.lastName}`
-                : 'Sin cliente'}
+              {sale.client ? (
+                <Link
+                  to={`/clients/${sale.client.id}`}
+                  className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                >
+                  {sale.client.firstName} {sale.client.lastName}
+                </Link>
+              ) : (
+                'Sin cliente'
+              )}
             </RowInline>
-            <RowInline label="Empresa">{sale.company?.name ?? 'Sin empresa'}</RowInline>
+            <RowInline label="Empresa">
+              {sale.company ? (
+                <Link
+                  to={`/companies/${sale.company.id}`}
+                  className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                >
+                  {sale.company.name}
+                </Link>
+              ) : (
+                'Sin empresa'
+              )}
+            </RowInline>
             <RowInline label="Responsable">{sale.owner?.name ?? '—'}</RowInline>
           </aside>
 

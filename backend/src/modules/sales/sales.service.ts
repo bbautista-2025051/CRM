@@ -162,6 +162,17 @@ export const getSale = async (id: string) => {
         },
       },
       tickets: { orderBy: { createdAt: 'asc' } },
+      invoice: {
+        select: {
+          id: true,
+          number: true,
+          status: true,
+          total: true,
+          issueDate: true,
+          dueDate: true,
+          payments: { select: { amount: true, date: true } },
+        },
+      },
     },
   });
   if (!sale) throw new NotFoundError('La venta no existe');

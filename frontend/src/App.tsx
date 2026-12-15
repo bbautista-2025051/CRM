@@ -15,6 +15,12 @@ import { Spinner } from '@/components/ui/Spinner';
 const LoginPage = lazy(() =>
   import('@/pages/LoginPage').then((module) => ({ default: module.LoginPage })),
 );
+const PortalPage = lazy(() =>
+  import('@/pages/PortalPage').then((module) => ({ default: module.PortalPage })),
+);
+const FinanzasPage = lazy(() =>
+  import('@/pages/FinanzasPage').then((module) => ({ default: module.FinanzasPage })),
+);
 const DashboardPage = lazy(() =>
   import('@/pages/DashboardPage').then((module) => ({ default: module.DashboardPage })),
 );
@@ -140,8 +146,10 @@ export const App = () => (
       />
 
       <Route element={<ProtectedRoute />}>
+        <Route path="portal" element={<PortalPage />} />
+        <Route path="finanzas/*" element={<FinanzasPage />} />
         <Route element={<AppShell />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route index element={<Navigate to="/portal" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="companies" element={<CompaniesPage />} />
           <Route path="companies/nuevo" element={<CompanyFormPage />} />
@@ -204,7 +212,7 @@ export const App = () => (
         </Route>
       </Route>
 
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to="/portal" replace />} />
     </Routes>
   </Suspense>
 );

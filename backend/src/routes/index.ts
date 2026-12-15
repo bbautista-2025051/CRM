@@ -13,6 +13,7 @@ import { projectsRouter } from '../modules/projects/projects.routes';
 import { teamRouter } from '../modules/team/team.routes';
 import { notificationsRouter } from '../modules/notifications/notifications.routes';
 import { telegramRouter } from '../modules/telegram/telegram.routes';
+import { financeRouter } from '../modules/finance/finance.routes';
 
 export const apiRouter = Router();
 
@@ -39,3 +40,4 @@ apiRouter.use('/settings', settingsRouter);
 apiRouter.use('/activity', activityRouter);
 apiRouter.use('/notifications', notificationsRouter);
 apiRouter.use('/telegram', telegramRouter);
+apiRouter.use('/finance', financeRouter);

@@ -213,6 +213,7 @@ model Company {
   files         CompanyFile[]
   comments      CompanyComment[]
   avatar        CompanyAvatar?
+  invoices      Invoice[]
 
   @@index([name])
   @@index([sector])
@@ -248,6 +249,7 @@ model Client {
   company       Company?       @relation(fields: [companyId], references: [id], onDelete: SetNull)
   opportunities Opportunity[]
   sales         Sale[]
+  invoices      Invoice[]
 
   @@index([lastName, firstName])
   @@index([companyId])
@@ -372,6 +374,7 @@ model Sale {
   comments    SaleComment[]
   files       SaleFile[]
   tickets     Ticket[]
+  invoice     Invoice?
 
   @@index([companyId])
   @@index([clientId])
@@ -472,6 +475,9 @@ model Project {
   files       ProjectFile[]
   comments    ProjectComment[]
   sales       Sale[]         @relation("SaleProject")
+  invoices    Invoice[]
+  costs       ProjectCost[]
+  expenses    Expense[]
 
   @@index([companyId])
   @@index([managerId])
@@ -576,4 +582,197 @@ model CompanyComment {
 
   @@index([companyId, createdAt])
   @@map("company_comments")
+}
+
+// ---------------------------------------------------------------------------
+// Módulo financiero
+// ---------------------------------------------------------------------------
+
+enum InvoiceStatus {
+  PENDING
+  PARTIAL
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum PayableStatus {
+  PENDING
+  PARTIAL
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum TaxStatus {
+  PENDING
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum TaxType {
+  IVA
+  ISR
+  RETENTION
+  OTHER
+}
+
+enum ExpenseKind {
+  OPERATIONAL
+  ADMINISTRATIVE
+}
+
+model Invoice {
+  id          String        @id @default(uuid()) @db.Uuid
+  number      String        @unique @db.VarChar(40)
+  clientId    String?       @map("client_id") @db.Uuid
+  companyId   String?       @map("company_id") @db.Uuid
+  projectId   String?       @map("project_id") @db.Uuid
+  saleId      String?       @unique @map("sale_id") @db.Uuid
+  issueDate   DateTime      @map("issue_date") @db.Date
+  dueDate     DateTime      @map("due_date") @db.Date
+  description String?       @db.Text
+  subtotal    Decimal       @db.Decimal(14, 2)
+  taxRate     Decimal       @default(12) @map("tax_rate") @db.Decimal(5, 2)
+  tax         Decimal       @db.Decimal(14, 2)
+  total       Decimal       @db.Decimal(14, 2)
+  status      InvoiceStatus @default(PENDING)
+  notes       String?       @db.Text
+  createdById String?       @map("created_by_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  client   Client?          @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  company  Company?         @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  project  Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  sale     Sale?            @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  payments InvoicePayment[]
+
+  @@index([status])
+  @@index([issueDate])
+  @@index([dueDate])
+  @@index([clientId])
+  @@index([projectId])
+  @@map("invoices")
+}
+
+model InvoicePayment {
+  id          String   @id @default(uuid()) @db.Uuid
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  amount      Decimal  @db.Decimal(14, 2)
+  date        DateTime @db.Date
+  method      String?  @db.VarChar(60)
+  reference   String?  @db.VarChar(120)
+  notes       String?  @db.Text
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@index([date])
+  @@map("invoice_payments")
+}
+
+model Payable {
+  id           String        @id @default(uuid()) @db.Uuid
+  supplier     String        @db.VarChar(180)
+  concept      String        @db.VarChar(200)
+  category     String        @db.VarChar(80)
+  description  String?       @db.Text
+  registeredAt DateTime      @default(now()) @map("registered_at") @db.Date
+  dueDate      DateTime      @map("due_date") @db.Date
+  total        Decimal       @db.Decimal(14, 2)
+  status       PayableStatus @default(PENDING)
+  createdById  String?       @map("created_by_id") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  payments PayablePayment[]
+
+  @@index([status])
+  @@index([dueDate])
+  @@index([supplier])
+  @@map("payables")
+}
+
+model PayablePayment {
+  id          String   @id @default(uuid()) @db.Uuid
+  payableId   String   @map("payable_id") @db.Uuid
+  amount      Decimal  @db.Decimal(14, 2)
+  date        DateTime @db.Date
+  method      String?  @db.VarChar(60)
+  reference   String?  @db.VarChar(120)
+  notes       String?  @db.Text
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  payable Payable @relation(fields: [payableId], references: [id], onDelete: Cascade)
+
+  @@index([payableId])
+  @@index([date])
+  @@map("payable_payments")
+}
+
+model ProjectCost {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  description String   @db.VarChar(200)
+  category    String   @db.VarChar(80)
+  date        DateTime @db.Date
+  amount      Decimal  @db.Decimal(14, 2)
+  notes       String?  @db.Text
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([date])
+  @@map("project_costs")
+}
+
+model Expense {
+  id          String      @id @default(uuid()) @db.Uuid
+  kind        ExpenseKind @default(OPERATIONAL)
+  name        String      @db.VarChar(180)
+  category    String      @db.VarChar(80)
+  description String?     @db.Text
+  supplier    String?     @db.VarChar(180)
+  date        DateTime    @db.Date
+  amount      Decimal     @db.Decimal(14, 2)
+  frequency   String?     @db.VarChar(40)
+  projectId   String?     @map("project_id") @db.Uuid
+  createdById String?     @map("created_by_id") @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([kind])
+  @@index([date])
+  @@index([projectId])
+  @@map("expenses")
+}
+
+model TaxRecord {
+  id          String    @id @default(uuid()) @db.Uuid
+  type        TaxType
+  period      String    @db.VarChar(20)
+  taxableBase Decimal   @map("taxable_base") @db.Decimal(14, 2)
+  rate        Decimal?  @db.Decimal(5, 2)
+  amount      Decimal   @db.Decimal(14, 2)
+  dueDate     DateTime  @map("due_date") @db.Date
+  status      TaxStatus @default(PENDING)
+  paidDate    DateTime? @map("paid_date") @db.Date
+  notes       String?   @db.Text
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([dueDate])
+  @@map("tax_records")
 }

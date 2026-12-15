@@ -550,6 +550,56 @@ export const SaleDetailModal = ({
                 </Field>
               </dl>
 
+              <div className="mt-4 rounded-lg border border-line bg-surface p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                    Facturación
+                  </p>
+                  {sale.invoice ? (
+                    <span className="rounded-full border border-line bg-elevated px-2 py-0.5 text-[11px] font-semibold text-ink">
+                      {sale.invoice.status}
+                    </span>
+                  ) : null}
+                </div>
+                {sale.invoice ? (
+                  <div className="mt-2 space-y-1 text-sm text-ink">
+                    <p className="font-mono text-[13px] font-semibold">{sale.invoice.number}</p>
+                    <p className="text-xs text-muted">
+                      Total {formatMoney(sale.invoice.total, sale.currency)} · Pagado{' '}
+                      {formatMoney(
+                        sale.invoice.payments.reduce(
+                          (sum, payment) => sum + Number(payment.amount ?? 0),
+                          0,
+                        ),
+                        sale.currency,
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/finanzas/facturacion')}
+                      className="text-xs font-medium text-brand-strong hover:underline dark:text-brand"
+                    >
+                      Ver en Finanzas
+                    </button>
+                  </div>
+                ) : sale.status === 'CONFIRMED' ? (
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <p className="text-xs text-muted">Esta venta aún no tiene factura.</p>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/finanzas/facturacion?venta=${sale.id}`)}
+                      className="focus-ring rounded-lg border border-brand/30 bg-brand/10 px-2.5 py-1 text-[11px] font-semibold text-brand-strong transition hover:bg-brand/15 dark:text-brand"
+                    >
+                      Generar factura
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-muted">
+                    Confirma la venta para poder generar su factura.
+                  </p>
+                )}
+              </div>
+
               {sale.notes ? (
                 <div className="mt-4 rounded-lg bg-surface p-3.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">

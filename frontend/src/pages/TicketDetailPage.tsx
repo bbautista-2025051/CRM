@@ -488,12 +488,28 @@ export const TicketDetailPage = () => {
                 <span className="font-mono">{ticket.sale.saleNumber}</span>
               </RowInline>
               <RowInline label="Cliente">
-                {ticket.sale.client
-                  ? `${ticket.sale.client.firstName} ${ticket.sale.client.lastName}`
-                  : 'Sin cliente'}
+                {ticket.sale.client ? (
+                  <Link
+                    to={`/clients/${ticket.sale.client.id}`}
+                    className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                  >
+                    {ticket.sale.client.firstName} {ticket.sale.client.lastName}
+                  </Link>
+                ) : (
+                  'Sin cliente'
+                )}
               </RowInline>
               <RowInline label="Empresa">
-                {ticket.sale.company?.name ?? 'Sin empresa'}
+                {ticket.sale.company ? (
+                  <Link
+                    to={`/companies/${ticket.sale.company.id}`}
+                    className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                  >
+                    {ticket.sale.company.name}
+                  </Link>
+                ) : (
+                  'Sin empresa'
+                )}
               </RowInline>
               <RowInline label="Responsable">
                 {ticket.assignee?.name ?? ticket.sale.owner?.name ?? '—'}

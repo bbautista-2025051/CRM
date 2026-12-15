@@ -234,6 +234,21 @@ export const getProject = async (id: string, actor?: User) => {
           },
         },
       },
+      sales: {
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          saleNumber: true,
+          tickets: {
+            orderBy: { createdAt: 'asc' },
+            include: {
+              assignee: {
+                select: { id: true, name: true, email: true, avatarUrl: true, role: true },
+              },
+            },
+          },
+        },
+      },
     },
   });
 
@@ -247,7 +262,46 @@ export const getProject = async (id: string, actor?: User) => {
     }
   }
 
-  return { ...project, taskCounts: taskCounts(project.tasks) };
+  const { sales, ...rest } = project;
+  return {
+    ...rest,
+    taskCounts: taskCounts(project.tasks),
+    tickets: sales.flatMap((sale) => sale.tickets),
+  };
+};
+
+/** Crea un ticket adicional para el proyecto, asociado a su venta más reciente. */
+export const createProjectTicket = async (
+  projectId: string,
+  assigneeId: string,
+  actor: User,
+) => {
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: {
+      id: true,
+      managerId: true,
+      sales: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true } },
+    },
+  });
+  if (!project) throw new NotFoundError('El proyecto no existe');
+
+  const canManage =
+    actor.role === 'ADMIN' ||
+    actor.role === 'GERENTE' ||
+    actor.role === 'OPERACIONES' ||
+    project.managerId === actor.id;
+  if (!canManage) {
+    throw new ForbiddenError('No tienes permiso para asignar tickets en este proyecto');
+  }
+
+  const saleId = project.sales[0]?.id;
+  if (!saleId) {
+    throw new BadRequestError('El proyecto no tiene una venta asociada para crear tickets');
+  }
+
+  const { createTicket } = await import('../tickets/tickets.service');
+  return createTicket(saleId, assigneeId, actor);
 };
 
 export const createProject = async (input: ProjectInput, actor: User) => {
@@ -476,20 +530,32 @@ export const deleteTask = async (projectId: string, taskId: string, actor: User)
 // Comentarios del proyecto
 // ---------------------------------------------------------------------------
 
-export const listProjectComments = async (projectId: string) => {
-  const project = await findProjectWithSale(projectId);
-  const linkedSaleId = project.opportunity?.sale?.id;
+const commentKey = (comment: {
+  authorId: string | null;
+  body: string;
+  createdAt: Date;
+}): string =>
+  `${comment.authorId ?? ''}|${comment.body}|${Math.floor(comment.createdAt.getTime() / 10_000)}`;
 
-  // También buscar si existe una venta vinculada directamente a este proyecto
-  // (creada automáticamente al confirmar la venta).
-  let saleFromDirectLink: { id: string } | null = null;
-  if (!linkedSaleId) {
-    saleFromDirectLink = await prisma.sale.findFirst({
-      where: { projectId },
-      select: { id: true },
-    });
-  }
-  const finalSaleId = linkedSaleId ?? saleFromDirectLink?.id;
+export const listProjectComments = async (projectId: string) => {
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: { id: true, opportunityId: true },
+  });
+  if (!project) throw new NotFoundError('El proyecto no existe');
+
+  // Todas las ventas del mismo negocio comparten la conversación: la venta
+  // puede apuntar al proyecto directamente o mediante su oportunidad.
+  const sales = await prisma.sale.findMany({
+    where: {
+      OR: [
+        { projectId },
+        ...(project.opportunityId ? [{ opportunityId: project.opportunityId }] : []),
+      ],
+    },
+    select: { id: true },
+  });
+  const saleIds = sales.map((sale) => sale.id);
 
   const [projectComments, saleComments] = await Promise.all([
     prisma.projectComment.findMany({
@@ -500,9 +566,9 @@ export const listProjectComments = async (projectId: string) => {
         files: { select: projectFileSelect },
       },
     }),
-    finalSaleId
+    saleIds.length
       ? prisma.saleComment.findMany({
-          where: { saleId: finalSaleId },
+          where: { saleId: { in: saleIds } },
           orderBy: { createdAt: 'desc' },
           include: {
             author: { select: { id: true, name: true, avatarUrl: true } },
@@ -525,7 +591,16 @@ export const listProjectComments = async (projectId: string) => {
     })),
   }));
 
-  return [...projectComments, ...mappedSaleComments].sort(
+  // Evita mostrar la copia replicada cuando el comentario ya existe en el proyecto.
+  const seen = new Set(projectComments.map(commentKey));
+  const uniqueSaleComments = mappedSaleComments.filter((comment) => {
+    const key = commentKey(comment);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return [...projectComments, ...uniqueSaleComments].sort(
     (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
   );
 };

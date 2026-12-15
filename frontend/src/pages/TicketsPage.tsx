@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -339,12 +339,30 @@ export const TicketsPage = () => {
                       <td>
                         <div className="min-w-0 max-w-[230px]">
                           <p className="truncate font-medium text-ink">
-                            {ticket.sale?.client
-                              ? `${ticket.sale.client.firstName} ${ticket.sale.client.lastName}`
-                              : 'Sin cliente'}
+                            {ticket.sale?.client ? (
+                              <Link
+                                to={`/clients/${ticket.sale.client.id}`}
+                                onClick={(event) => event.stopPropagation()}
+                                className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                              >
+                                {ticket.sale.client.firstName} {ticket.sale.client.lastName}
+                              </Link>
+                            ) : (
+                              'Sin cliente'
+                            )}
                           </p>
                           <p className="truncate text-xs text-muted">
-                            {ticket.sale?.company?.name ?? 'Sin empresa'}
+                            {ticket.sale?.company ? (
+                              <Link
+                                to={`/companies/${ticket.sale.company.id}`}
+                                onClick={(event) => event.stopPropagation()}
+                                className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                              >
+                                {ticket.sale.company.name}
+                              </Link>
+                            ) : (
+                              'Sin empresa'
+                            )}
                           </p>
                         </div>
                       </td>

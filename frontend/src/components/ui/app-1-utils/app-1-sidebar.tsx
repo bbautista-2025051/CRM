@@ -4,12 +4,19 @@ import {
   Building2,
   CalendarDays,
   FolderKanban,
+  Home,
+  Landmark,
   LayoutDashboard,
   LogOut,
+  Percent,
+  Receipt,
+  Server,
   Settings,
   ShieldCheck,
   Ticket,
+  TrendingUp,
   Users,
+  Wallet,
 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { canManageUsers } from "@/lib/permissions";
@@ -24,6 +31,7 @@ interface NavItem {
   label: string;
   icon: any;
   adminOnly?: boolean;
+  end?: boolean;
 }
 
 interface NavGroup {
@@ -31,7 +39,13 @@ interface NavGroup {
   items: NavItem[];
 }
 
-const navGroups: NavGroup[] = [
+const portalNavGroup: NavGroup = {
+  label: "General",
+  items: [{ to: "/portal", label: "Portal", icon: Home }],
+};
+
+const crmNavGroups: NavGroup[] = [
+  portalNavGroup,
   {
     label: "Overview",
     items: [
@@ -62,19 +76,40 @@ const navGroups: NavGroup[] = [
   },
 ];
 
-export function App1Sidebar() {
+const financeNavGroups: NavGroup[] = [
+  portalNavGroup,
+  {
+    label: "Finanzas",
+    items: [
+      { to: "/finanzas", label: "Dashboard financiero", icon: LayoutDashboard, end: true },
+      { to: "/finanzas/facturacion", label: "Facturación", icon: Receipt },
+      { to: "/finanzas/cxc", label: "Cuentas por cobrar", icon: Wallet },
+      { to: "/finanzas/cxp", label: "Cuentas por pagar", icon: Landmark },
+      { to: "/finanzas/proyectos", label: "Finanzas de proyectos", icon: FolderKanban },
+      { to: "/finanzas/operativos", label: "Gastos operativos", icon: Server },
+      { to: "/finanzas/administrativos", label: "Gastos administrativos", icon: Building2 },
+      { to: "/finanzas/impuestos", label: "Impuestos", icon: Percent },
+      { to: "/finanzas/rentabilidad", label: "Rentabilidad", icon: TrendingUp },
+    ],
+  },
+];
+
+export function App1Sidebar({ module = "crm" }: { module?: "crm" | "finance" }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { open, openMobile, setOpenMobile, isMobile } = useSidebar();
 
   if (!user) return null;
 
+  const isFinance = module === "finance";
+  const navGroups = isFinance ? financeNavGroups : crmNavGroups;
+
   const sidebarContent = (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       {/* Brand Header */}
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border px-5">
         <Link
-          to="/dashboard"
+          to={isFinance ? "/finanzas" : "/dashboard"}
           onClick={() => isMobile && setOpenMobile(false)}
           className="flex items-center gap-3 transition-opacity hover:opacity-90"
         >
@@ -102,6 +137,7 @@ export function App1Sidebar() {
                   <NavLink
                     key={item.to}
                     to={item.to}
+                    end={item.end}
                     onClick={() => isMobile && setOpenMobile(false)}
                     title={!open && !isMobile ? item.label : undefined}
                     className={({ isActive }) =>
@@ -140,17 +176,19 @@ export function App1Sidebar() {
           )}
           {(open || isMobile) && (
             <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  isMobile && setOpenMobile(false);
-                  navigate("/settings");
-                }}
-                className="rounded-md p-1.5 text-muted hover:bg-sidebar-accent hover:text-sidebar-foreground"
-                title="Configuración"
-              >
-                <Settings className="h-4 w-4" />
-              </button>
+              {!isFinance ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    isMobile && setOpenMobile(false);
+                    navigate("/settings");
+                  }}
+                  className="rounded-md p-1.5 text-muted hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                  title="Configuración"
+                >
+                  <Settings className="h-4 w-4" />
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => {

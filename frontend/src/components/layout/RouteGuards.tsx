@@ -36,6 +36,6 @@ export const AdminRoute = ({ children }: { children: ReactNode }) => {
 export const PublicOnlyRoute = ({ children }: { children: ReactNode }) => {
   const { user, loading } = useAuth();
   if (loading) return <FullScreenLoader />;
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (user) return <Navigate to="/portal" replace />;
   return <>{children}</>;
 };

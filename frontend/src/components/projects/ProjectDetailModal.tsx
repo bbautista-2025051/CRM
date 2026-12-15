@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays,
@@ -13,6 +14,7 @@ import {
   Phone,
   Pencil,
   Plus,
+  Ticket as TicketIcon,
   Trash2,
   X,
 } from 'lucide-react';
@@ -26,7 +28,7 @@ import { ProjectStatusBadge } from '@/components/ui/StatusBadges';
 import { useAuth } from '@/providers/AuthProvider';
 import { useConfirm } from '@/providers/ConfirmProvider';
 import { useToast } from '@/providers/ToastProvider';
-import { projectsApi, unwrap } from '@/lib/endpoints';
+import { projectsApi, ticketsApi, financeApi, unwrap } from '@/lib/endpoints';
 import { ApiError } from '@/lib/api';
 import { canEditProjectFields, isAdmin } from '@/lib/permissions';
 import { cn } from '@/lib/cn';
@@ -63,6 +65,12 @@ const FILE_STYLES: Record<string, { icon: typeof FileIcon; tone: string }> = {
 const fileStyle = (file: ProjectFile) =>
   FILE_STYLES[extFromName(file.originalName)] ?? { icon: FileIcon, tone: 'bg-elevated text-muted' };
 
+const TICKET_STAGE_LABELS: Record<string, string> = {
+  IN_PROGRESS: 'En progreso',
+  ACCEPTED: 'Aceptado',
+  REJECTED: 'Rechazado',
+};
+
 interface ProjectFieldsDraft {
   preSales: string;
   solution: string;
@@ -80,7 +88,7 @@ const SheetHeader = ({
   amount,
 }: {
   title: string;
-  company: string;
+  company: ReactNode;
   amount: string;
 }) => (
   <header className="text-left">
@@ -177,6 +185,7 @@ export const ProjectDetailModal = ({
   const { confirm } = useConfirm();
   const { success, error: toastError } = useToast();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const admin = isAdmin(user?.role);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadingCount, setUploadingCount] = useState(0);
@@ -187,6 +196,34 @@ export const ProjectDetailModal = ({
   // Modal de crear/editar tarea
   const [taskFormOpen, setTaskFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<ProjectTask | null>(null);
+  // Modal para asignar un ticket adicional al proyecto
+  const [ticketFormOpen, setTicketFormOpen] = useState(false);
+  const [ticketAssigneeId, setTicketAssigneeId] = useState('');
+  const [ticketError, setTicketError] = useState<string | null>(null);
+
+  const ticketAssignees = useQuery({
+    queryKey: ['tickets', 'assignees'],
+    queryFn: async () => unwrap(await ticketsApi.assignees()),
+    enabled: ticketFormOpen,
+  });
+
+  const addTicket = useMutation({
+    mutationFn: () => projectsApi.createTicket(projectId as string, ticketAssigneeId),
+    onSuccess: () => {
+      success('Ticket asignado', 'El ticket se agregó al proyecto.');
+      setTicketFormOpen(false);
+      setTicketAssigneeId('');
+      setTicketError(null);
+      void queryClient.invalidateQueries({ queryKey: ['projects', 'detail', projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      void queryClient.invalidateQueries({ queryKey: ['tickets'] });
+    },
+    onError: (error) => {
+      setTicketError(
+        error instanceof ApiError ? error.message : 'No se pudo asignar el ticket.',
+      );
+    },
+  });
 
   const removeTask = useMutation({
     mutationFn: (taskId: string) =>
@@ -219,6 +256,17 @@ export const ProjectDetailModal = ({
     queryFn: async () => unwrap(await projectsApi.listComments(projectId as string)),
     enabled: open && Boolean(projectId),
   });
+
+  const canViewFinance =
+    user?.role === 'ADMIN' || user?.role === 'GERENTE' || user?.role === 'OPERACIONES';
+
+  const financeQuery = useQuery({
+    queryKey: ['finance', 'project', projectId],
+    queryFn: async () => unwrap(await financeApi.project(projectId as string)),
+    enabled: open && Boolean(projectId) && canViewFinance,
+    retry: false,
+  });
+  const finance = financeQuery.data;
 
   const updateProject = useMutation({
     mutationFn: async (values: ProjectFieldsDraft) => {
@@ -394,7 +442,18 @@ export const ProjectDetailModal = ({
         <div className="space-y-5">
           <SheetHeader
             title={project.name}
-            company={project.company?.name ?? 'Sin empresa'}
+            company={
+              project.company ? (
+                <Link
+                  to={`/companies/${project.company.id}`}
+                  className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                >
+                  {project.company.name}
+                </Link>
+              ) : (
+                'Sin empresa'
+              )
+            }
             amount={
               project.amount
                 ? formatMoney(project.amount, project.currency)
@@ -812,6 +871,146 @@ export const ProjectDetailModal = ({
               </div>
             )}
           </div>
+
+          {/* Resumen financiero del proyecto (Finanzas) */}
+          {canViewFinance ? (
+            <div className="rounded-xl border border-line bg-elevated/20">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+                <div>
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Finanzas del proyecto
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Contratado, facturado, cobrado y rentabilidad del año en curso.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => navigate(`/finanzas/proyectos?proyecto=${project.id}`)}
+                >
+                  Ver en Finanzas
+                </Button>
+              </div>
+              {financeQuery.isLoading ? (
+                <div className="flex justify-center py-6">
+                  <Spinner className="h-5 w-5 text-brand" label="Cargando finanzas" />
+                </div>
+              ) : finance?.metrics ? (
+                <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-6">
+                  {[
+                    ['Contratado', finance.metrics.contracted],
+                    ['Facturado', finance.metrics.invoiced],
+                    ['Cobrado', finance.metrics.collected],
+                    ['Pendiente', finance.metrics.pending],
+                    ['Costos', finance.metrics.directCosts + finance.metrics.expenses],
+                    ['Utilidad', finance.metrics.netProfit],
+                  ].map(([label, value]) => (
+                    <div key={label as string} className="bg-surface px-4 py-3">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                        {label}
+                      </p>
+                      <p className="mt-1 metric text-sm font-semibold text-ink">
+                        {formatMoney(value as number, 'GTQ')}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="px-4 py-6 text-center">
+                  <p className="text-sm text-muted">
+                    Sin movimientos financieros registrados para este proyecto.
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {/* Sección de tickets del proyecto - ancho completo */}
+          <div className="rounded-xl border border-line bg-elevated/20">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-line">
+              <div>
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  Tickets del proyecto
+                </p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {project.tickets?.length ?? 0} ticket(s) asignado(s)
+                </p>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setTicketError(null);
+                  setTicketFormOpen(true);
+                }}
+                leftIcon={<Plus className="h-3.5 w-3.5" />}
+              >
+                Agregar ticket
+              </Button>
+            </div>
+            {project.tickets?.length ? (
+              <ul className="divide-y divide-line">
+                {project.tickets.map((ticket) => (
+                  <li
+                    key={ticket.id}
+                    className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <TicketIcon className="h-4 w-4 shrink-0 text-brand" />
+                      <div className="min-w-0">
+                        <p className="truncate font-mono text-sm font-semibold text-ink">
+                          {ticket.ticketNumber}
+                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted">
+                          {ticket.assignee ? (
+                            <>
+                              <Avatar
+                                name={ticket.assignee.name}
+                                src={ticket.assignee.avatarUrl}
+                                size="xs"
+                                className="shrink-0"
+                              />
+                              <span className="truncate">{ticket.assignee.name}</span>
+                            </>
+                          ) : (
+                            <span>Sin asignar</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          ticket.stage === 'ACCEPTED'
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400'
+                            : ticket.stage === 'REJECTED'
+                              ? 'bg-rose-500/10 text-rose-700 dark:bg-rose-500/20 dark:text-rose-400'
+                              : 'bg-brand/10 text-brand-strong dark:bg-brand/20 dark:text-brand'
+                        }`}
+                      >
+                        {TICKET_STAGE_LABELS[ticket.stage] ?? ticket.stage}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          onCloseInternal();
+                          navigate(`/tickets/${ticket.id}`);
+                        }}
+                      >
+                        Ver ticket
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="px-4 py-8 text-center">
+                <TicketIcon className="mx-auto mb-2 h-8 w-8 text-muted/50" />
+                <p className="text-sm text-muted">Este proyecto aún no tiene tickets</p>
+              </div>
+            )}
+          </div>
         </div>
       ) : null}
       {projectId && (
@@ -822,6 +1021,60 @@ export const ProjectDetailModal = ({
           task={editingTask}
         />
       )}
+      <Modal
+        open={ticketFormOpen}
+        onClose={() => setTicketFormOpen(false)}
+        title="Agregar ticket al proyecto"
+        description="Elige a la persona responsable. Puedes agregar todos los tickets que necesites."
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setTicketFormOpen(false)}
+              disabled={addTicket.isPending}
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => addTicket.mutate()}
+              disabled={!ticketAssigneeId}
+              loading={addTicket.isPending}
+              leftIcon={<TicketIcon className="h-4 w-4" />}
+            >
+              Asignar ticket
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {ticketError ? (
+            <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-600 dark:text-rose-400">
+              {ticketError}
+            </p>
+          ) : null}
+          <div>
+            <label
+              htmlFor="project-ticket-assignee"
+              className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted"
+            >
+              Responsable del ticket
+            </label>
+            <Select
+              id="project-ticket-assignee"
+              className="mt-1.5"
+              value={ticketAssigneeId}
+              onChange={(event) => setTicketAssigneeId(event.target.value)}
+            >
+              <option value="">Selecciona un integrante</option>
+              {(ticketAssignees.data ?? []).map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+      </Modal>
     </Modal>
   );
 };

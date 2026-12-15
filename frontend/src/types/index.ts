@@ -245,6 +245,15 @@ export interface Sale {
   comments?: SaleComment[];
   files?: SaleFile[];
   tickets?: Ticket[];
+  invoice?: {
+    id: string;
+    number: string;
+    status: string;
+    total: string | number;
+    issueDate: string;
+    dueDate: string;
+    payments: Array<{ amount: string | number; date: string }>;
+  } | null;
 }
 
 export interface TicketAssignee {
@@ -381,6 +390,7 @@ export interface Project {
 
 export interface ProjectDetail extends Project {
   tasks: ProjectTask[];
+  tickets?: Ticket[];
 }
 
 export interface ProjectComment {
