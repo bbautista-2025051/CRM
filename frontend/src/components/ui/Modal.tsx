@@ -78,7 +78,7 @@ export const Modal = ({
   const layoutStyle = sidebar
     ? {
         top: '4rem',
-        left: sidebar.isMobile ? '0' : sidebar.open ? '16rem' : '4rem',
+        left: sidebar.isMobile ? '0' : '5.75rem',
       }
     : undefined;
 
