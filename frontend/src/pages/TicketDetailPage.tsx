@@ -410,7 +410,7 @@ export const TicketDetailPage = () => {
               <div className="border-b border-line px-4 py-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
-                    Etapa
+                    Estado
                   </p>
                   <Badge tone={STAGE_TONES[stage]} dot>{STAGE_LABELS[stage]}</Badge>
                 </div>

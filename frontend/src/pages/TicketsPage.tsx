@@ -197,12 +197,12 @@ export const TicketsPage = () => {
           />
           <div className="flex flex-1 flex-wrap items-center gap-2">
             <Select
-              aria-label="Filtrar por etapa del ticket"
+              aria-label="Filtrar por estado del ticket"
               value={stage}
               onChange={(event) => setStage(event.target.value)}
               className="w-auto min-w-[150px]"
             >
-              <option value="">Todas las etapas</option>
+              <option value="">Todos los estados</option>
               <option value="IN_PROGRESS">Progreso</option>
               <option value="ACCEPTED">Aceptada</option>
               <option value="REJECTED">Rechazada</option>
@@ -311,7 +311,7 @@ export const TicketsPage = () => {
                     <th>No. Ticket</th>
                     <th>Cliente / Empresa</th>
                     <th>Responsable</th>
-                    <th>Etapa</th>
+                    <th>Estado</th>
                     <th>Fecha</th>
                     <th className="text-right">Importe</th>
                     <th className="w-12 text-right">

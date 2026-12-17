@@ -478,7 +478,7 @@ export const SaleDetailModal = ({
                 <Field label="No. de venta">
                   <span className="font-mono text-[13px]">{saleNumberLabel(sale.saleNumber)}</span>
                 </Field>
-                <Field label="Etapa">
+                <Field label="Estado">
                   {sale.ticketStage ? TICKET_STAGE_LABELS[sale.ticketStage] : '—'}
                 </Field>
                 <Field label="Estado">
