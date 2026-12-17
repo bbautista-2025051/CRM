@@ -222,12 +222,27 @@ export const updateTicketStage = async (
 ) => {
   const ticket = await prisma.ticket.findUnique({
     where: { id },
-    include: { sale: { select: { ownerId: true, ticketNumber: true } } },
+    include: {
+      sale: {
+        select: {
+          ownerId: true,
+          ticketNumber: true,
+          project: { select: { managerId: true, name: true } },
+        },
+      },
+    },
   });
   if (!ticket) throw new NotFoundError('El ticket no existe');
   if (!canManage(actor, ticket.sale.ownerId) && actor.id !== ticket.assigneeId) {
     throw new ForbiddenError('No tienes permiso para gestionar este ticket');
   }
+
+  const stageLabels: Record<string, string> = {
+    IN_PROGRESS: 'En proceso',
+    ACCEPTED: 'Aceptado',
+    REJECTED: 'Rechazado',
+  };
+  const notified: Array<{ recipientId: string; title: string; message: string }> = [];
 
   const updated = await prisma.$transaction(async (tx) => {
     const next = await tx.ticket.update({
@@ -244,8 +259,30 @@ export const updateTicketStage = async (
       });
     }
 
+    const recipients = new Set<string>();
+    if (ticket.sale.project?.managerId) recipients.add(ticket.sale.project.managerId);
+    if (ticket.assigneeId) recipients.add(ticket.assigneeId);
+    recipients.delete(actor.id);
+
+    const stageLabel = stage ? (stageLabels[stage] ?? stage) : 'Sin estado';
+    const message = `El ticket ${ticket.ticketNumber} cambió a estado: ${stageLabel}.`;
+    for (const recipientId of recipients) {
+      const isManager = recipientId === ticket.sale.project?.managerId;
+      const title = isManager
+        ? `Estado del ticket ${ticket.ticketNumber}`
+        : 'Tu ticket cambió de estado';
+      await tx.notification.create({
+        data: { recipientId, ticketId: id, title, message },
+      });
+      notified.push({ recipientId, title, message });
+    }
+
     return next;
   });
+
+  for (const item of notified) {
+    void notifyUserTelegram(item.recipientId, item.title, item.message, `/tickets/${id}`);
+  }
 
   await logActivity({
     userId: actor.id,

@@ -74,15 +74,23 @@ export const NotificationBell = () => {
     onError: () => toastError('No se pudieron marcar las notificaciones como leídas.'),
   });
 
+  const notificationTarget = (notification: Notification) =>
+    notification.ticketId
+      ? `/tickets/${notification.ticketId}`
+      : notification.taskId
+        ? `/team/task/${notification.taskId}`
+        : '/notifications';
+
   const openNotification = (notification: Notification) => {
     setOpen(false);
+    const target = notificationTarget(notification);
     if (notification.readAt) {
-      navigate(`/team/task/${notification.taskId}`);
+      navigate(target);
       return;
     }
 
     markRead.mutate(notification.id, {
-      onSuccess: () => navigate(`/team/task/${notification.taskId}`),
+      onSuccess: () => navigate(target),
     });
   };
 

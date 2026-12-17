@@ -75,7 +75,7 @@ export const checkTaskReminders = async () => {
     created.push({
       id: notification.id,
       recipientId: notification.recipientId,
-      taskId: notification.taskId,
+      taskId: notification.taskId ?? task.id,
     });
   }
 

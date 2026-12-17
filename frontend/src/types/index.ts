@@ -331,7 +331,8 @@ export interface ActivityLog {
 export interface Notification {
   id: string;
   recipientId: string;
-  taskId: string;
+  taskId: string | null;
+  ticketId?: string | null;
   title: string;
   message: string;
   readAt: string | null;
