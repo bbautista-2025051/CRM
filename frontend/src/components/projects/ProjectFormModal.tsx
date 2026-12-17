@@ -24,7 +24,7 @@ const defaults = (project?: Project | null): ProjectFormValues => ({
   phone: project?.phone ?? '',
   companyId: project?.companyId ?? '',
   managerId: project?.managerId ?? '',
-  status: project?.status ?? 'ACTIVE',
+  status: project?.status ?? 'IN_PROGRESS',
   amount: project?.amount ?? '',
   currency: project?.currency === 'USD' ? 'USD' : 'GTQ',
   preSales: project?.preSales ?? '',
@@ -226,8 +226,10 @@ export const ProjectFormModal = ({
           </Field>
           <Field label="Estado" htmlFor="project-status" error={errors.status?.message}>
             <Select id="project-status" {...register('status')}>
-              <option value="ACTIVE">Activo</option>
-              <option value="COMPLETED">Terminado</option>
+              <option value="ON_HOLD">En espera</option>
+              <option value="IN_PROGRESS">En proceso</option>
+              <option value="COMPLETED">Finalizado</option>
+              <option value="CANCELLED">Cancelado</option>
             </Select>
           </Field>
           <Field label="Fecha de inicio" htmlFor="project-start" error={errors.startDate?.message}>

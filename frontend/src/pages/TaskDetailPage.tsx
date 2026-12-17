@@ -1,22 +1,30 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ListChecks } from 'lucide-react';
+import { ArrowLeft, ListChecks, Send } from 'lucide-react';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useAuth } from '@/providers/AuthProvider';
-import { teamApi, unwrap } from '@/lib/endpoints';
+import { activityApi, teamApi, unwrap } from '@/lib/endpoints';
 import { canManageTeamTasks } from '@/lib/permissions';
 import { formatDate, formatDateTime } from '@/lib/format';
-import { ROLE_LABELS } from '@/lib/labels';
+import { PROJECT_STATUS_LABELS, ROLE_LABELS } from '@/lib/labels';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { Alert } from '@/components/ui/Alert';
+import { Textarea } from '@/components/ui/Input';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import type { BadgeTone } from '@/components/ui/Badge';
-import type { TaskStatus } from '@/types';
+import type { ActivityLog, ProjectComment, ProjectTask, ProjectStatus, TaskStatus } from '@/types';
+
+const PROJECT_STATUS_TONES: Record<ProjectStatus, BadgeTone> = {
+  ON_HOLD: 'warning',
+  IN_PROGRESS: 'info',
+  COMPLETED: 'success',
+  CANCELLED: 'danger',
+};
 
 const STATUS_LABELS: Record<TaskStatus, string> = {
   PENDING: 'Pendiente',
@@ -36,12 +44,25 @@ export const TaskDetailPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const [task, setTask] = useState<any>(null);
+  const [task, setTask] = useState<
+    | (ProjectTask & {
+        project: NonNullable<ProjectTask['project']>;
+        assignee: NonNullable<ProjectTask['assignee']>;
+      })
+    | null
+  >(null);
   const [editing, setEditing] = useState(false);
+  const [comments, setComments] = useState<ProjectComment[]>([]);
+  const [activity, setActivity] = useState<ActivityLog[]>([]);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [commentSaving, setCommentSaving] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
     assigneeId: '',
+    contractorName: '',
+    isExternalContractor: false,
     status: 'PENDING' as TaskStatus,
     dueDate: '',
   });
@@ -56,13 +77,29 @@ export const TaskDetailPage = () => {
     if (!taskId) return;
     try {
       setIsLoading(true);
-      const data = unwrap(await teamApi.getTask(taskId));
+      const data = unwrap(
+        await teamApi.getTask(taskId),
+      ) as ProjectTask & {
+        project: NonNullable<ProjectTask['project']>;
+        assignee: NonNullable<ProjectTask['assignee']>;
+      };
       setTask(data);
+      const [commentsData, activityData] = await Promise.all([
+        teamApi.listTaskComments(taskId).then((res) => unwrap(res)).catch(() => []),
+        activityApi
+          .list({ entityType: 'TASK', entityId: taskId })
+          .then((res) => unwrap(res))
+          .catch(() => []),
+      ]);
+      setComments(commentsData);
+      setActivity(activityData);
 
       setFormData({
         title: data.title ?? '',
         description: data.description ?? '',
         assigneeId: data.assigneeId ?? '',
+        contractorName: data.contractorName ?? '',
+        isExternalContractor: data.isExternalContractor ?? false,
         status: data.status,
         dueDate: data.dueDate?.slice(0, 10) ?? '',
       });
@@ -73,13 +110,21 @@ export const TaskDetailPage = () => {
     }
   };
 
+  const loadActivity = async () => {
+    if (!taskId) return;
+    activityApi
+      .list({ entityType: 'TASK', entityId: taskId })
+      .then((res) => setActivity(unwrap(res)))
+      .catch(() => undefined);
+  };
+
   useEffect(() => {
     loadTask();
   }, [taskId]);
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!taskId) return;
+    if (!taskId || !task) return;
 
     try {
       const payload: Record<string, unknown> = {};
@@ -87,40 +132,62 @@ export const TaskDetailPage = () => {
       if (formData.description !== undefined)
         payload['description'] = formData.description.trim() || null;
       if (formData.assigneeId) payload['assigneeId'] = formData.assigneeId;
+      payload['contractorName'] = formData.contractorName.trim() || null;
+      payload['isExternalContractor'] = formData.isExternalContractor;
       if (formData.status) payload['status'] = formData.status;
       if (formData.dueDate !== undefined) payload['dueDate'] = formData.dueDate || null;
 
       const data = unwrap(
         await teamApi.updateTask(task.project.id, taskId, payload),
-      );
+      ) as typeof task & object;
       setTask(data);
       setFormData({
         title: data.title ?? '',
         description: data.description ?? '',
         assigneeId: data.assigneeId ?? '',
+        contractorName: data.contractorName ?? '',
+        isExternalContractor: data.isExternalContractor ?? false,
         status: data.status,
         dueDate: data.dueDate?.slice(0, 10) ?? '',
       });
       setEditing(false);
       setFormError(null);
+      void loadActivity();
     } catch (error: any) {
       setFormError(error?.message ?? 'No se pudo actualizar la tarea.');
     }
   };
 
   const handleStatusChange = async (nextStatus: TaskStatus) => {
-    if (!taskId) return;
+    if (!taskId || !task) return;
     try {
       const data = unwrap(
         await teamApi.updateTask(task.project.id, taskId, {
           status: nextStatus,
         }),
-      );
+      ) as typeof task & object;
       setTask(data);
       setFormData((prev) => ({ ...prev, status: data.status }));
       setFormError(null);
+      void loadActivity();
     } catch (error: any) {
       setFormError(error?.message ?? 'No se pudo cambiar el estado.');
+    }
+  };
+
+  const handleAddComment = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!taskId || !commentDraft.trim()) return;
+    setCommentSaving(true);
+    setCommentError(null);
+    try {
+      const created = unwrap(await teamApi.createTaskComment(taskId, commentDraft.trim()));
+      setComments((current) => [...current, created]);
+      setCommentDraft('');
+    } catch (error: any) {
+      setCommentError(error?.message ?? 'No se pudo agregar el comentario.');
+    } finally {
+      setCommentSaving(false);
     }
   };
 
@@ -157,10 +224,6 @@ export const TaskDetailPage = () => {
     );
   }
 
-  const roleLabel =
-    ROLE_LABELS[task.assignee.role as keyof typeof ROLE_LABELS] ??
-    task.assignee.role;
-
   return (
     <div className="space-y-5">
       <PageHeader
@@ -193,24 +256,41 @@ export const TaskDetailPage = () => {
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="col-span-2 sm:col-span-1">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
-                Responsable
+                Supervisor
               </p>
               <div className="mt-1 flex items-center gap-2">
                 <Avatar
-                  name={task.assignee.name}
-                  src={task.assignee.avatarUrl}
+                  name={task.assignee?.name ?? 'Sin asignar'}
+                  src={task.assignee?.avatarUrl}
                   size="sm"
                 />
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-medium text-ink">
-                    {task.assignee.name}
+                    {task.assignee?.name ?? 'Sin asignar'}
                   </p>
-                  <p className="truncate text-[11px] text-muted">
-                    {task.assignee.email}
-                  </p>
-                  <Badge tone="neutral">{roleLabel}</Badge>
+                  {task.assignee ? (
+                    <>
+                      <p className="truncate text-[11px] text-muted">
+                        {task.assignee.email}
+                      </p>
+                      <Badge tone="neutral">
+                        {ROLE_LABELS[task.assignee.role as keyof typeof ROLE_LABELS] ??
+                          task.assignee.role}
+                      </Badge>
+                    </>
+                  ) : null}
                 </div>
               </div>
+              {task.contractorName || task.isExternalContractor ? (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <Badge tone={task.isExternalContractor ? 'warning' : 'neutral'}>
+                    {task.isExternalContractor ? 'Contratista externo' : 'Contratista'}
+                  </Badge>
+                  <span className="text-xs text-muted">
+                    {task.contractorName || 'Sin nombre'}
+                  </span>
+                </div>
+              ) : null}
             </div>
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
@@ -219,8 +299,9 @@ export const TaskDetailPage = () => {
               <p className="mt-1 text-[13px] font-medium text-ink">
                 {task.project.name}
               </p>
-              <Badge tone="neutral">
-                {task.project.status === 'ACTIVE' ? 'Activo' : 'Terminado'}
+              <Badge tone={PROJECT_STATUS_TONES[task.project.status as ProjectStatus] ?? 'neutral'}>
+                {PROJECT_STATUS_LABELS[task.project.status as ProjectStatus] ??
+                  task.project.status}
               </Badge>
             </div>
             <div>
@@ -233,15 +314,29 @@ export const TaskDetailPage = () => {
             </div>
           </div>
 
-          <div className="mt-4 pt-4 border-t border-line">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
-              Historial de actividad
+          <div className="mt-4 border-t border-line pt-4">
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Bitácora de estados
             </p>
-            <p className="text-xs text-muted">
-              La tarea se creó en{' '}
-              {formatDateTime(task.createdAt)} y se actualizó por última vez en{' '}
-              {formatDateTime(task.updatedAt)}.
-            </p>
+            {activity.filter((item) => item.action === 'STATUS_CHANGE').length ? (
+              <ul className="space-y-2.5">
+                {activity
+                  .filter((item) => item.action === 'STATUS_CHANGE')
+                  .map((item) => (
+                    <li key={item.id} className="rounded-lg border border-line bg-elevated/20 px-3 py-2.5">
+                      <p className="text-xs leading-5 text-ink">{item.description}</p>
+                      <p className="mt-1 text-[10px] text-muted">
+                        {item.user?.name ? `${item.user.name} · ` : ''}
+                        {formatDateTime(item.createdAt)}
+                      </p>
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted">
+                Aún no hay cambios de estado registrados para esta tarea.
+              </p>
+            )}
           </div>
         </CardBody>
       </Card>
@@ -298,7 +393,7 @@ export const TaskDetailPage = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="label">Responsable</label>
+                    <label className="label">Supervisor</label>
                     <select
                       className="input-base w-full"
                       value={formData.assigneeId}
@@ -310,7 +405,7 @@ export const TaskDetailPage = () => {
                       }
                     >
                       <option value={task.assigneeId}>
-                        {task.assignee.name} (actual)
+                        {task.assignee?.name ?? 'Supervisor'} (actual)
                       </option>
                     </select>
                   </div>
@@ -322,6 +417,36 @@ export const TaskDetailPage = () => {
                       value={formData.dueDate}
                       onChange={(e) =>
                         setFormData((prev) => ({ ...prev, dueDate: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="rounded-xl border border-line bg-elevated/20 p-3.5 space-y-3">
+                  <label className="flex items-center justify-between gap-3 text-sm font-medium text-ink">
+                    <span>Contratista externo</span>
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-brand"
+                      checked={formData.isExternalContractor}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          isExternalContractor: e.target.checked,
+                        }))
+                      }
+                    />
+                  </label>
+                  <div>
+                    <label className="label">Nombre del contratista</label>
+                    <input
+                      className="input-base w-full"
+                      value={formData.contractorName}
+                      placeholder="Nombre del contratista"
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          contractorName: e.target.value,
+                        }))
                       }
                     />
                   </div>
@@ -378,6 +503,68 @@ export const TaskDetailPage = () => {
           </CardBody>
         </Card>
       )}
+
+      <Card>
+        <CardHeader
+          title="Comentarios de la tarea"
+          description="Deja registro o seguimiento sobre esta tarea."
+        />
+        <CardBody className="space-y-4">
+          {comments.length ? (
+            <ul className="space-y-3">
+              {comments.map((comment) => (
+                <li key={comment.id} className="rounded-lg border border-line bg-elevated/20 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Avatar
+                        name={comment.author?.name ?? 'Usuario'}
+                        src={comment.author?.avatarUrl}
+                        size="xs"
+                      />
+                      <span className="truncate text-xs font-medium text-ink">
+                        {comment.author?.name ?? 'Usuario'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-muted">
+                      {formatDateTime(comment.createdAt)}
+                    </span>
+                  </div>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
+                    {comment.body}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-muted">Sin comentarios todavía.</p>
+          )}
+
+          <form onSubmit={handleAddComment} className="space-y-2">
+            {commentError ? (
+              <Alert variant="error" onClose={() => setCommentError(null)}>
+                {commentError}
+              </Alert>
+            ) : null}
+            <Textarea
+              rows={3}
+              placeholder="Escribe un comentario…"
+              value={commentDraft}
+              onChange={(event) => setCommentDraft(event.target.value)}
+            />
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                loading={commentSaving}
+                disabled={!commentDraft.trim()}
+                leftIcon={<Send className="h-3.5 w-3.5" />}
+              >
+                Comentar
+              </Button>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
     </div>
   );
 };

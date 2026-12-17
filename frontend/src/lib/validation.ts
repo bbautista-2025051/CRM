@@ -169,7 +169,7 @@ export const projectFormSchema = z
     phone: z.string().trim().max(40),
     companyId: z.string(),
     managerId: z.string(),
-    status: z.enum(['ACTIVE', 'COMPLETED']),
+    status: z.enum(['ON_HOLD', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
     amount: z
       .string()
       .trim()
@@ -189,13 +189,20 @@ export const projectFormSchema = z
   );
 export type ProjectFormValues = z.infer<typeof projectFormSchema>;
 
-export const taskFormSchema = z.object({
-  title: requiredText('El título', 180, 2),
-  description: z.string().trim().max(10000),
-  assigneeId: requiredText('El integrante asignado', 64, 1),
-  status: z.enum(['PENDING', 'IN_PROGRESS', 'COMPLETED']),
-  dueDate: optionalDate,
-});
+export const taskFormSchema = z
+  .object({
+    title: requiredText('El título', 180, 2),
+    description: z.string().trim().max(10000),
+    assigneeId: requiredText('El supervisor', 64, 1),
+    contractorName: z.string().trim().max(160),
+    isExternalContractor: z.boolean(),
+    status: z.enum(['PENDING', 'IN_PROGRESS', 'COMPLETED']),
+    dueDate: optionalDate,
+  })
+  .refine(
+    (value) => !value.isExternalContractor || value.contractorName.trim().length > 0,
+    { message: 'Ingresa el nombre del contratista externo', path: ['contractorName'] },
+  );
 export type TaskFormValues = z.infer<typeof taskFormSchema>;
 
 export const userCreateSchema = z.object({

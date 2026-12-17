@@ -352,7 +352,7 @@ const createWonRecords = async (
       companyId: opportunity.companyId,
       managerId: opportunity.ownerId,
       phone: client?.phone ?? null,
-      status: 'ACTIVE',
+      status: 'IN_PROGRESS',
       number: await generateProjectNumber(tx),
       amount: opportunity.value,
       currency: 'GTQ',

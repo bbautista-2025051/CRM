@@ -28,6 +28,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { Select } from '@/components/ui/Input';
 import { Pagination } from '@/components/ui/Pagination';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -43,6 +44,17 @@ import {
 } from '@/components/ui/Dropdown';
 import type { Project, ProjectStatus } from '@/types';
 
+type StatusFilter = 'ALL' | ProjectStatus;
+
+const SORT_OPTIONS = [
+  { value: 'updatedAt-desc', label: 'Más recientes', sortBy: 'updatedAt', sortOrder: 'desc' },
+  { value: 'name-asc', label: 'Nombre (A-Z)', sortBy: 'name', sortOrder: 'asc' },
+  { value: 'name-desc', label: 'Nombre (Z-A)', sortBy: 'name', sortOrder: 'desc' },
+  { value: 'company-asc', label: 'Cliente/Empresa (A-Z)', sortBy: 'company', sortOrder: 'asc' },
+  { value: 'manager-asc', label: 'Supervisor (A-Z)', sortBy: 'manager', sortOrder: 'asc' },
+  { value: 'dueDate-asc', label: 'Fecha de entrega', sortBy: 'dueDate', sortOrder: 'asc' },
+] as const;
+
 export const ProjectsPage = () => {
   usePageTitle('Proyectos');
   const { user } = useAuth();
@@ -51,7 +63,8 @@ export const ProjectsPage = () => {
   const queryClient = useQueryClient();
   const admin = isAdmin(user?.role);
 
-  const [status, setStatus] = useState<ProjectStatus>('ACTIVE');
+  const [status, setStatus] = useState<StatusFilter>('ALL');
+  const [sortValue, setSortValue] = useState<string>('updatedAt-desc');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
@@ -62,7 +75,7 @@ export const ProjectsPage = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, status]);
+  }, [debouncedSearch, status, sortValue]);
 
   useEffect(() => {
     if (searchParams.get('create') !== '1') return;
@@ -73,16 +86,18 @@ export const ProjectsPage = () => {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  const activeSort = SORT_OPTIONS.find((option) => option.value === sortValue) ?? SORT_OPTIONS[0];
+
   const query = useQuery({
-    queryKey: ['projects', 'list', { status, page, search: debouncedSearch }],
+    queryKey: ['projects', 'list', { status, sortValue, page, search: debouncedSearch }],
     queryFn: () =>
       projectsApi.list({
         page,
         pageSize: 12,
-        status,
+        ...(status !== 'ALL' ? { status } : {}),
         search: debouncedSearch || undefined,
-        sortBy: 'updatedAt',
-        sortOrder: 'desc',
+        sortBy: activeSort.sortBy,
+        sortOrder: activeSort.sortOrder,
       }),
   });
 
@@ -104,7 +119,14 @@ export const ProjectsPage = () => {
   const projects = query.data?.data ?? [];
   const meta = query.data?.meta;
   const counts = query.data?.counts;
-  const hasFilters = Boolean(debouncedSearch);
+  const hasFilters =
+    Boolean(debouncedSearch) || status !== 'ALL' || sortValue !== 'updatedAt-desc';
+  const resetFilters = () => {
+    setSearch('');
+    setStatus('ALL');
+    setSortValue('updatedAt-desc');
+    setPage(1);
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -131,7 +153,7 @@ export const ProjectsPage = () => {
     <div className="space-y-5">
       <PageHeader
         title="Proyectos"
-        description="Organiza el trabajo del equipo, separa proyectos activos y terminados, y revisa su avance."
+        description="Organiza el trabajo del equipo, consulta el estado de cada proyecto y revisa su avance."
         actions={
           admin ? (
             <Button onClick={openCreate} leftIcon={<Plus className="h-4 w-4" />}>
@@ -151,17 +173,17 @@ export const ProjectsPage = () => {
           loading={query.isLoading}
         />
         <StatCard
-          label="Activos"
-          value={counts ? formatNumber(counts.ACTIVE) : '—'}
-          hint="En ejecución"
+          label="En proceso"
+          value={counts ? formatNumber(counts.IN_PROGRESS) : '—'}
+          hint="Proyectos en ejecución"
           icon={Clock3}
           tone="amber"
           loading={query.isLoading}
         />
         <StatCard
-          label="Terminados"
+          label="Finalizados"
           value={counts ? formatNumber(counts.COMPLETED) : '—'}
-          hint="Completados"
+          hint="Proyectos completados"
           icon={CheckCircle2}
           tone="emerald"
           loading={query.isLoading}
@@ -169,13 +191,16 @@ export const ProjectsPage = () => {
       </div>
 
       <Card>
-        <div className="border-b border-line px-4 pt-1">
+        <div className="border-b border-line px-4 pt-1 overflow-x-auto">
           <Tabs
             value={status}
-            onChange={setStatus}
+            onChange={(value) => setStatus(value as StatusFilter)}
             items={[
-              { value: 'ACTIVE', label: 'Activos', count: counts?.ACTIVE },
-              { value: 'COMPLETED', label: 'Terminados', count: counts?.COMPLETED },
+              { value: 'ALL', label: 'Todos', count: counts?.total },
+              { value: 'ON_HOLD', label: 'En espera', count: counts?.ON_HOLD },
+              { value: 'IN_PROGRESS', label: 'En proceso', count: counts?.IN_PROGRESS },
+              { value: 'COMPLETED', label: 'Finalizados', count: counts?.COMPLETED },
+              { value: 'CANCELLED', label: 'Cancelados', count: counts?.CANCELLED },
             ]}
           />
         </div>
@@ -185,12 +210,24 @@ export const ProjectsPage = () => {
             value={search}
             onChange={setSearch}
             placeholder="Buscar proyecto o empresa…"
-            className="sm:w-80"
+            className="sm:w-72"
           />
-          <div className="flex flex-1 items-center gap-2">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <Select
+              aria-label="Ordenar proyectos"
+              value={sortValue}
+              onChange={(event) => setSortValue(event.target.value)}
+              className="sm:w-56"
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  Ordenar: {option.label}
+                </option>
+              ))}
+            </Select>
             {hasFilters ? (
-              <Button variant="ghost" size="sm" onClick={() => setSearch('')}>
-                Limpiar búsqueda
+              <Button variant="ghost" size="sm" onClick={resetFilters}>
+                Reiniciar filtros
               </Button>
             ) : null}
             <span className="ml-auto text-xs text-muted">
@@ -213,13 +250,11 @@ export const ProjectsPage = () => {
             title={
               hasFilters
                 ? 'No encontramos proyectos'
-                : status === 'ACTIVE'
-                  ? 'No hay proyectos activos'
-                  : 'Todavía no hay proyectos terminados'
+                : 'Todavía no hay proyectos'
             }
             description={
               hasFilters
-                ? 'Prueba con otra búsqueda.'
+                ? 'Prueba con otro filtro u orden, o reinicia los filtros.'
                 : admin
                   ? 'Crea un proyecto y asigna tareas al equipo para empezar.'
                   : 'Cuando el administrador registre proyectos aparecerán aquí.'
@@ -234,13 +269,52 @@ export const ProjectsPage = () => {
           />
         ) : (
           <>
-            <div className="table-wrap overflow-x-auto">
+            <div className="divide-y divide-line md:hidden">
+              {projects.map((project) => (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() => setDetailId(project.id)}
+                  className="block w-full px-4 py-4 text-left transition hover:bg-elevated/40"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">{project.name}</p>
+                      {project.company ? (
+                        <p className="mt-0.5 truncate text-xs text-muted">{project.company.name}</p>
+                      ) : null}
+                    </div>
+                    <ProjectStatusBadge status={project.status} />
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-muted">
+                    <span className="truncate">
+                      Supervisor: {project.manager?.name ?? 'Sin asignar'}
+                    </span>
+                    <span className="text-right">
+                      Entrega: {formatDate(project.dueDate) ?? '—'}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center gap-3">
+                    <ProgressBar
+                      value={project.taskCounts.progress}
+                      tone={project.taskCounts.progress === 100 ? 'success' : 'brand'}
+                      label={`Progreso de ${project.name}`}
+                      className="h-1.5 flex-1"
+                    />
+                    <span className="text-[11px] font-semibold tabular-nums text-muted">
+                      {project.taskCounts.completed}/{project.taskCounts.total} tareas
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <div className="table-wrap hidden overflow-x-auto md:block">
               <table className="table-base">
                 <thead>
                   <tr>
                     <th>Proyecto</th>
                     <th>Empresa</th>
-                    <th>Responsable</th>
+                    <th>Supervisor</th>
                     <th className="text-center">Progreso</th>
                     <th className="text-center">Tareas</th>
                     <th>Estado</th>

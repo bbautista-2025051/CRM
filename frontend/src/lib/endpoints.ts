@@ -365,6 +365,11 @@ export const teamApi = {
 
   getTask: (taskId: string) =>
     api.get<DataEnvelope<ProjectTask>>(`/api/team/tasks/${taskId}`),
+
+  listTaskComments: (taskId: string) =>
+    api.get<DataEnvelope<ProjectComment[]>>(`/api/team/tasks/${taskId}/comments`),
+  createTaskComment: (taskId: string, body: string) =>
+    api.post<DataEnvelope<ProjectComment>>(`/api/team/tasks/${taskId}/comments`, { body }),
 };
 
 export const tasksApi = {

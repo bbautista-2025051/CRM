@@ -80,8 +80,10 @@ export const SALE_STATUS_TONES: Record<SaleStatus, string> = {
 };
 
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
-  ACTIVE: 'Activo',
-  COMPLETED: 'Terminado',
+  ON_HOLD: 'En espera',
+  IN_PROGRESS: 'En proceso',
+  COMPLETED: 'Finalizado',
+  CANCELLED: 'Cancelado',
 };
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {

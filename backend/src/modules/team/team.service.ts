@@ -10,7 +10,7 @@ import {
 
 interface TeamQuery {
   projectId?: string;
-  status?: 'ACTIVE' | 'COMPLETED';
+  status?: 'ON_HOLD' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
   search?: string;
 }
 
@@ -196,7 +196,7 @@ export const getTeamOverview = async (query: TeamQuery = {}, actor: User) => {
         members: uniqueMembers.size,
         projects: projects.length,
         activeProjects: projects.filter(
-          (project) => project.status === 'ACTIVE',
+          (project) => project.status !== 'COMPLETED' && project.status !== 'CANCELLED',
         ).length,
         completedProjects: projects.filter(
           (project) => project.status === 'COMPLETED',
@@ -221,13 +221,18 @@ export const createTask = async (
     title: string;
     description?: string | null;
     assigneeId: string;
+    contractorName?: string | null;
+    isExternalContractor?: boolean;
     status?: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
     dueDate?: Date | null;
   },
   actor: User,
 ) => {
   if (!input.title || !input.assigneeId) {
-    throw new BadRequestError('El título y el responsable son obligatorios');
+    throw new BadRequestError('El título y el supervisor son obligatorios');
+  }
+  if (input.isExternalContractor && !input.contractorName?.trim()) {
+    throw new BadRequestError('Ingresa el nombre del contratista externo');
   }
 
   const project = await prisma.project.findUnique({ where: { id: projectId } });
@@ -248,6 +253,8 @@ export const createTask = async (
         title: input.title,
         description: input.description ?? null,
         assigneeId: input.assigneeId,
+        contractorName: input.contractorName?.trim() || null,
+        isExternalContractor: input.isExternalContractor ?? false,
         status: input.status ?? 'PENDING',
         dueDate: input.dueDate ?? null,
       },
@@ -288,6 +295,8 @@ export const updateTask = async (
     title?: string;
     description?: string | null;
     assigneeId?: string;
+    contractorName?: string | null;
+    isExternalContractor?: boolean;
     status?: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
     dueDate?: Date | null;
   },
@@ -321,6 +330,10 @@ export const updateTask = async (
     ) {
       throw new ForbiddenError('Solo puedes actualizar el estado de tu tarea');
     }
+  }
+
+  if (input.isExternalContractor && !input.contractorName?.trim()) {
+    throw new BadRequestError('Ingresa el nombre del contratista externo');
   }
 
   if (input.assigneeId) {
@@ -361,13 +374,27 @@ export const updateTask = async (
     return result;
   });
 
+  const statusLabels: Record<string, string> = {
+    PENDING: 'Pendiente',
+    IN_PROGRESS: 'En proceso',
+    COMPLETED: 'Completada',
+  };
+  const statusChanged = Boolean(input.status && input.status !== task.status);
   await logActivity({
     userId: actor.id,
-    action: input.status ? 'STATUS_CHANGE' : 'UPDATE',
+    action: statusChanged ? 'STATUS_CHANGE' : 'UPDATE',
     entityType: 'TASK',
     entityId: task.id,
-    description: `Tarea actualizada: ${updated.title} (${task.project.name})`,
-    metadata: { projectId, status: updated.status },
+    description: statusChanged
+      ? `El supervisor ${actor.name} cambió el estado de la tarea "${updated.title}" de ${statusLabels[task.status] ?? task.status} a ${statusLabels[updated.status] ?? updated.status} (${task.project.name})`
+      : `Tarea actualizada: ${updated.title} (${task.project.name})`,
+    metadata: {
+      projectId,
+      status: updated.status,
+      previousStatus: statusChanged ? task.status : undefined,
+      supervisorId: actor.id,
+      supervisorName: actor.name,
+    },
   });
 
   return updated;
@@ -442,4 +469,53 @@ export const getTaskDetail = async (taskId: string, actor: User) => {
   }
 
   return task;
+};
+
+const findTaskForComments = async (taskId: string, actor: User) => {
+  const task = await prisma.projectTask.findUnique({
+    where: { id: taskId },
+    select: { id: true, projectId: true, assigneeId: true, title: true, project: { select: { name: true } } },
+  });
+  if (!task) throw new NotFoundError('La tarea no existe');
+  const isManager =
+    actor.role === 'ADMIN' || actor.role === 'GERENTE' || actor.role === 'OPERACIONES';
+  if (!isManager && task.assigneeId !== actor.id) {
+    throw new ForbiddenError('No tienes permisos para ver los comentarios de esta tarea');
+  }
+  return task;
+};
+
+export const listTaskComments = async (taskId: string, actor: User) => {
+  await findTaskForComments(taskId, actor);
+  return prisma.projectComment.findMany({
+    where: { taskId },
+    orderBy: { createdAt: 'asc' },
+    include: { author: { select: { id: true, name: true, avatarUrl: true } } },
+  });
+};
+
+export const createTaskComment = async (
+  taskId: string,
+  body: string,
+  actor: User,
+) => {
+  const task = await findTaskForComments(taskId, actor);
+  const comment = await prisma.projectComment.create({
+    data: {
+      projectId: task.projectId,
+      taskId,
+      authorId: actor.id,
+      body,
+    },
+    include: { author: { select: { id: true, name: true, avatarUrl: true } } },
+  });
+  await logActivity({
+    userId: actor.id,
+    action: 'CREATE',
+    entityType: 'TASK',
+    entityId: taskId,
+    description: `Comentario agregado a la tarea: ${task.title} (${task.project.name})`,
+    metadata: { projectId: task.projectId, commentId: comment.id },
+  });
+  return comment;
 };

@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FileText,
   ListChecks,
+  MessageSquare,
   Phone,
   Pencil,
   Plus,
@@ -567,12 +568,14 @@ export const ProjectDetailModal = ({
                       onChange={(event) =>
                         setFieldsDraft({
                           ...fieldsDraft,
-                          status: event.target.value === 'COMPLETED' ? 'COMPLETED' : 'ACTIVE',
+                          status: event.target.value as ProjectStatus,
                         })
                       }
                     >
-                      <option value="ACTIVE">Activo</option>
-                      <option value="COMPLETED">Terminado</option>
+                      <option value="ON_HOLD">En espera</option>
+                      <option value="IN_PROGRESS">En proceso</option>
+                      <option value="COMPLETED">Finalizado</option>
+                      <option value="CANCELLED">Cancelado</option>
                     </Select>
                   ) : (
                     <ProjectStatusBadge status={project.status} />
@@ -789,11 +792,17 @@ export const ProjectDetailModal = ({
                               size="xs"
                               className="shrink-0"
                             />
-                            <span className="truncate">{task.assignee.name}</span>
+                            <span className="truncate">Supervisor: {task.assignee.name}</span>
                           </>
                         ) : (
-                          <span>Sin asignar</span>
+                          <span>Supervisor: sin asignar</span>
                         )}
+                        {task.isExternalContractor || task.contractorName ? (
+                          <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
+                            {task.isExternalContractor ? 'Contratista externo' : 'Contratista'}:{' '}
+                            {task.contractorName || 'Sin nombre'}
+                          </span>
+                        ) : null}
                         {task.dueDate && (
                           <>
                             <CalendarDays className="h-3 w-3 shrink-0" />
@@ -819,6 +828,15 @@ export const ProjectDetailModal = ({
                             : 'Pendiente'}
                       </span>
                       <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/team/task/${task.id}`)}
+                          className="focus-ring rounded-md p-1.5 text-muted transition hover:bg-elevated hover:text-ink"
+                          aria-label={`Ver comentarios y bitácora de ${task.title}`}
+                          title="Comentarios y bitácora"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {

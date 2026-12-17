@@ -2,6 +2,25 @@ import type { Request, Response } from 'express';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as teamService from './team.service';
 import { ForbiddenError } from '../../utils/errors';
+
+export const listTaskComments = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.auth) return;
+  const comments = await teamService.listTaskComments(
+    req.validated.params.taskId,
+    req.auth.user,
+  );
+  res.status(200).json({ data: comments });
+});
+
+export const createTaskComment = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.auth) return;
+  const comment = await teamService.createTaskComment(
+    req.validated.params.taskId,
+    req.validated.body.body,
+    req.auth.user,
+  );
+  res.status(201).json({ data: comment });
+});
 import type { User } from '@prisma/client';
 
 export const overview = asyncHandler(async (req: Request, res: Response) => {

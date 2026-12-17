@@ -22,6 +22,8 @@ const defaults = (task?: ProjectTask | null): TaskFormValues => ({
   title: task?.title ?? '',
   description: task?.description ?? '',
   assigneeId: task?.assigneeId ?? '',
+  contractorName: task?.contractorName ?? '',
+  isExternalContractor: task?.isExternalContractor ?? false,
   status: task?.status ?? 'PENDING',
   dueDate: task?.dueDate?.slice(0, 10) ?? '',
 });
@@ -67,6 +69,8 @@ export const TaskFormModal = ({
         title: values.title.trim(),
         description: emptyToNull(values.description),
         assigneeId: values.assigneeId,
+        contractorName: emptyToNull(values.contractorName),
+        isExternalContractor: values.isExternalContractor,
         status: values.status,
         dueDate: emptyToNull(values.dueDate),
       };
@@ -96,7 +100,7 @@ export const TaskFormModal = ({
       open={open}
       onClose={onClose}
       title={editing ? 'Editar tarea' : 'Nueva tarea'}
-      description="Asigna una parte del proyecto a un integrante del equipo."
+      description="Asigna una parte del proyecto a un supervisor del equipo."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
@@ -146,13 +150,13 @@ export const TaskFormModal = ({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
-            label="Integrante asignado"
+            label="Supervisor"
             htmlFor="task-assignee"
             error={errors.assigneeId?.message}
             required
           >
             <Select id="task-assignee" {...register('assigneeId')}>
-              <option value="">Selecciona un integrante</option>
+              <option value="">Selecciona un supervisor</option>
               {users.data?.data.map((member) => (
                 <option key={member.id} value={member.id}>
                   {member.name}
@@ -166,6 +170,35 @@ export const TaskFormModal = ({
               <option value="IN_PROGRESS">En proceso</option>
               <option value="COMPLETED">Completada</option>
             </Select>
+          </Field>
+        </div>
+
+        <div className="rounded-xl border border-line bg-elevated/20 p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-ink">Contratista externo</p>
+              <p className="text-xs text-muted">
+                Marca esta opción si la tarea la ejecuta un contratista fuera del equipo.
+              </p>
+            </div>
+            <input
+              id="task-external-contractor"
+              type="checkbox"
+              {...register('isExternalContractor')}
+              className="h-4 w-4 accent-brand"
+            />
+          </div>
+          <Field
+            label="Nombre del contratista"
+            htmlFor="task-contractor"
+            error={errors.contractorName?.message}
+          >
+            <Input
+              id="task-contractor"
+              placeholder="Nombre del contratista"
+              invalid={Boolean(errors.contractorName)}
+              {...register('contractorName')}
+            />
           </Field>
         </div>
 

@@ -55,8 +55,10 @@ enum SaleStatus {
 }
 
 enum ProjectStatus {
-  ACTIVE
+  ON_HOLD
+  IN_PROGRESS
   COMPLETED
+  CANCELLED
 }
 
 enum TaskStatus {
@@ -171,14 +173,16 @@ model ActivityLog {
 model Notification {
   id          String    @id @default(uuid()) @db.Uuid
   recipientId String    @map("recipient_id") @db.Uuid
-  taskId      String    @map("task_id") @db.Uuid
+  taskId      String?   @map("task_id") @db.Uuid
+  ticketId    String?   @map("ticket_id") @db.Uuid
   title       String    @db.VarChar(180)
   message     String    @db.VarChar(500)
   readAt      DateTime? @map("read_at")
   createdAt   DateTime  @default(now()) @map("created_at")
 
-  recipient User        @relation(fields: [recipientId], references: [id], onDelete: Cascade)
-  task      ProjectTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  recipient User         @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  task      ProjectTask? @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  ticket    Ticket?      @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   @@index([recipientId, readAt, createdAt])
   @@map("notifications")
@@ -398,6 +402,7 @@ model Ticket {
   assignee User          @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
   comments SaleComment[]
   files    SaleFile[]
+  notifications Notification[]
 
   @@index([saleId])
   @@index([assigneeId])
@@ -456,7 +461,7 @@ model Project {
   companyId     String?       @map("company_id") @db.Uuid
   managerId     String?       @map("manager_id") @db.Uuid
   phone         String?       @db.VarChar(40)
-  status        ProjectStatus @default(ACTIVE)
+  status        ProjectStatus @default(IN_PROGRESS)
   number        Int?          @unique
   amount        Decimal?      @map("amount") @db.Decimal(14, 2)
   currency      String        @default("GTQ") @db.VarChar(3)
@@ -490,15 +495,18 @@ model ProjectTask {
   projectId   String     @map("project_id") @db.Uuid
   title       String     @db.VarChar(180)
   description String?    @db.Text
-  assigneeId  String?    @map("assignee_id") @db.Uuid
-  status      TaskStatus @default(PENDING)
-  dueDate     DateTime?  @map("due_date") @db.Date
-  createdAt   DateTime   @default(now()) @map("created_at")
-  updatedAt   DateTime   @updatedAt @map("updated_at")
+  assigneeId          String?    @map("assignee_id") @db.Uuid
+  contractorName      String?    @map("contractor_name") @db.VarChar(160)
+  isExternalContractor Boolean   @default(false) @map("is_external_contractor")
+  status              TaskStatus @default(PENDING)
+  dueDate             DateTime?  @map("due_date") @db.Date
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
 
-  project  Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  assignee User?   @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  project       Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignee      User?            @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   notifications Notification[]
+  comments      ProjectComment[] @relation("TaskComments")
 
   @@index([projectId])
   @@index([assigneeId])
@@ -533,16 +541,19 @@ model ProjectFile {
 model ProjectComment {
   id        String   @id @default(uuid()) @db.Uuid
   projectId String   @map("project_id") @db.Uuid
+  taskId    String?  @map("task_id") @db.Uuid
   authorId  String?  @map("author_id") @db.Uuid
   body      String   @db.Text
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   project Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task    ProjectTask?    @relation("TaskComments", fields: [taskId], references: [id], onDelete: Cascade)
   author  User?           @relation("ProjectCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   files   ProjectFile[]   @relation("ProjectFileComment")
 
   @@index([projectId, createdAt])
+  @@index([taskId, createdAt])
   @@map("project_comments")
 }
 

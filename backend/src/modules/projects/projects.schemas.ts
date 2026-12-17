@@ -8,7 +8,7 @@ export const projectListQuerySchema = paginationQuerySchema.extend({
   companyId: z.string().uuid().optional(),
   managerId: z.string().uuid().optional(),
   sortBy: z
-    .enum(['name', 'status', 'startDate', 'dueDate', 'createdAt', 'updatedAt'])
+    .enum(['name', 'status', 'company', 'manager', 'startDate', 'dueDate', 'createdAt', 'updatedAt'])
     .optional(),
 });
 
@@ -18,7 +18,7 @@ export const projectBodySchema = z.object({
   phone: optionalText(40, 'El número de teléfono'),
   companyId: optionalId(),
   managerId: optionalId(),
-  status: z.nativeEnum(ProjectStatus).optional().default(ProjectStatus.ACTIVE),
+  status: z.nativeEnum(ProjectStatus).optional().default(ProjectStatus.IN_PROGRESS),
   amount: z
     .union([moneySchema, z.literal(''), z.null()])
     .transform((value) => {
@@ -53,7 +53,9 @@ export const updateProjectSchema = projectBodySchema
 export const taskBodySchema = z.object({
   title: z.string().trim().min(2, 'El título es obligatorio').max(180),
   description: optionalText(4000, 'La descripción'),
-  assigneeId: z.string().uuid('El responsable no es válido'),
+  assigneeId: z.string().uuid('El supervisor no es válido'),
+  contractorName: optionalText(160, 'El nombre del contratista'),
+  isExternalContractor: z.boolean().optional().default(false),
   status: z.nativeEnum(TaskStatus).optional().default(TaskStatus.PENDING),
   dueDate: optionalDateOnly('La fecha límite'),
 });

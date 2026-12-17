@@ -6,6 +6,7 @@ import {
 import { csrfProtection } from '../../middlewares/csrf';
 import { validate } from '../../middlewares/validate';
 import {
+  commentBodySchema,
   projectIdParamsSchema,
   projectTaskParamsSchema,
   taskBodySchema,
@@ -34,6 +35,17 @@ teamRouter.get(
   '/tasks/:taskId',
   validate({ params: taskIdParamsSchema }),
   controller.getTaskDetail,
+);
+teamRouter.get(
+  '/tasks/:taskId/comments',
+  validate({ params: taskIdParamsSchema }),
+  controller.listTaskComments,
+);
+teamRouter.post(
+  '/tasks/:taskId/comments',
+  csrfProtection,
+  validate({ params: taskIdParamsSchema, body: commentBodySchema }),
+  controller.createTaskComment,
 );
 
 // --- Gestión de tareas por proyecto (ADMIN, GERENTE y OPERACIONES) ---

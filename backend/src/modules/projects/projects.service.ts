@@ -15,7 +15,7 @@ interface ListParams {
   page: number;
   pageSize: number;
   search?: string;
-  status?: 'ACTIVE' | 'COMPLETED';
+  status?: 'ON_HOLD' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
   companyId?: string;
   managerId?: string;
   sortBy?: string;
@@ -28,7 +28,7 @@ interface ProjectInput {
   phone?: string | null;
   companyId?: string | null;
   managerId?: string | null;
-  status?: 'ACTIVE' | 'COMPLETED';
+  status?: 'ON_HOLD' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
   amount?: string | null;
   currency?: string;
   preSales?: string | null;
@@ -41,11 +41,20 @@ interface TaskInput {
   title?: string;
   description?: string | null;
   assigneeId?: string;
+  contractorName?: string | null;
+  isExternalContractor?: boolean;
   status?: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
   dueDate?: Date | null;
 }
 
-const SORTABLE = ['name', 'status', 'startDate', 'dueDate', 'createdAt', 'updatedAt'] as const;
+const SORTABLE = [
+  'name',
+  'status',
+  'startDate',
+  'dueDate',
+  'createdAt',
+  'updatedAt',
+] as const;
 
 /**
  * Campos públicos de un archivo de proyecto. Excluye deliberadamente `data`
@@ -176,36 +185,38 @@ export const listProjects = async (params: ListParams, actor?: User) => {
       : {}),
   };
 
-  const [total, projects, activeCount, completedCount] = await prisma.$transaction([
-    prisma.project.count({ where }),
-    prisma.project.findMany({
-      where,
-      orderBy: buildOrderBy(params.sortBy, SORTABLE, params.sortOrder, 'updatedAt'),
-      ...skipTake(params.page, params.pageSize),
-      include: {
-        company: { select: { id: true, name: true } },
-        manager: { select: { id: true, name: true, avatarUrl: true } },
-        tasks: { select: { status: true } },
-      },
-    }),
-    prisma.project.count({
-      where: {
-        ...scopeCondition,
-        status: 'ACTIVE',
-      },
-    }),
-    prisma.project.count({
-      where: {
-        ...scopeCondition,
-        status: 'COMPLETED',
-      },
-    }),
-  ]);
+  const orderBy: Prisma.ProjectOrderByWithRelationInput =
+    params.sortBy === 'company'
+      ? { company: { name: params.sortOrder } }
+      : params.sortBy === 'manager'
+        ? { manager: { name: params.sortOrder } }
+        : buildOrderBy(params.sortBy, SORTABLE, params.sortOrder, 'updatedAt');
+
+  const [total, projects, onHoldCount, inProgressCount, completedCount, cancelledCount] =
+    await prisma.$transaction([
+      prisma.project.count({ where }),
+      prisma.project.findMany({
+        where,
+        orderBy,
+        ...skipTake(params.page, params.pageSize),
+        include: {
+          company: { select: { id: true, name: true } },
+          manager: { select: { id: true, name: true, avatarUrl: true } },
+          tasks: { select: { status: true } },
+        },
+      }),
+      prisma.project.count({ where: { ...scopeCondition, status: 'ON_HOLD' } }),
+      prisma.project.count({ where: { ...scopeCondition, status: 'IN_PROGRESS' } }),
+      prisma.project.count({ where: { ...scopeCondition, status: 'COMPLETED' } }),
+      prisma.project.count({ where: { ...scopeCondition, status: 'CANCELLED' } }),
+    ]);
 
   const counts = {
-    ACTIVE: activeCount,
+    ON_HOLD: onHoldCount,
+    IN_PROGRESS: inProgressCount,
     COMPLETED: completedCount,
-    total: activeCount + completedCount,
+    CANCELLED: cancelledCount,
+    total: onHoldCount + inProgressCount + completedCount + cancelledCount,
   };
 
   const data = projects.map(({ tasks, ...project }) => ({
@@ -310,7 +321,7 @@ export const createProject = async (input: ProjectInput, actor: User) => {
   validateDates(input.startDate, input.dueDate);
   await validateRelations(input);
 
-  const status = input.status ?? 'ACTIVE';
+  const status = input.status ?? 'IN_PROGRESS';
   const project = await prisma.$transaction(async (tx) =>
     tx.project.create({
       data: {
@@ -417,7 +428,10 @@ export const createTask = async (
 ) => {
   const { title, assigneeId } = input;
   if (!title || !assigneeId) {
-    throw new BadRequestError('El título y el responsable son obligatorios');
+    throw new BadRequestError('El título y el supervisor son obligatorios');
+  }
+  if (input.isExternalContractor && !input.contractorName?.trim()) {
+    throw new BadRequestError('Ingresa el nombre del contratista externo');
   }
 
   const project = await prisma.project.findUnique({ where: { id: projectId } });
@@ -431,6 +445,8 @@ export const createTask = async (
         title,
         description: input.description ?? null,
         assigneeId,
+        contractorName: input.contractorName?.trim() || null,
+        isExternalContractor: input.isExternalContractor ?? false,
         status: input.status ?? 'PENDING',
         dueDate: input.dueDate ?? null,
       },
@@ -477,6 +493,9 @@ export const updateTask = async (
 ) => {
   const existing = await findTask(projectId, taskId);
   if (input.assigneeId) await validateAssignee(input.assigneeId);
+  if (input.isExternalContractor && !input.contractorName?.trim()) {
+    throw new BadRequestError('Ingresa el nombre del contratista externo');
+  }
 
   const task = await prisma.$transaction(async (tx) => {
     const updated = await tx.projectTask.update({
@@ -500,13 +519,27 @@ export const updateTask = async (
     return updated;
   });
 
+  const statusLabels: Record<string, string> = {
+    PENDING: 'Pendiente',
+    IN_PROGRESS: 'En proceso',
+    COMPLETED: 'Completada',
+  };
+  const statusChanged = Boolean(input.status && input.status !== existing.status);
   await logActivity({
     userId: actor.id,
-    action: input.status ? 'STATUS_CHANGE' : 'UPDATE',
+    action: statusChanged ? 'STATUS_CHANGE' : 'UPDATE',
     entityType: 'TASK',
     entityId: task.id,
-    description: `Tarea actualizada: ${task.title} (${existing.project.name})`,
-    metadata: { projectId, status: task.status },
+    description: statusChanged
+      ? `El supervisor ${actor.name} cambió el estado de la tarea "${task.title}" de ${statusLabels[existing.status] ?? existing.status} a ${statusLabels[task.status] ?? task.status} (${existing.project.name})`
+      : `Tarea actualizada: ${task.title} (${existing.project.name})`,
+    metadata: {
+      projectId,
+      status: task.status,
+      previousStatus: statusChanged ? existing.status : undefined,
+      supervisorId: actor.id,
+      supervisorName: actor.name,
+    },
   });
 
   return task;
@@ -559,7 +592,7 @@ export const listProjectComments = async (projectId: string) => {
 
   const [projectComments, saleComments] = await Promise.all([
     prisma.projectComment.findMany({
-      where: { projectId },
+      where: { projectId, taskId: null },
       orderBy: { createdAt: 'desc' },
       include: {
         author: { select: { id: true, name: true, avatarUrl: true } },

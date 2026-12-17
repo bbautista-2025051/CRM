@@ -76,9 +76,16 @@ export const OpportunityStatusBadge = ({ status }: { status: OpportunityStatus }
   </Badge>
 );
 
+const PROJECT_STATUS_TONES: Record<ProjectStatus, 'warning' | 'info' | 'success' | 'danger'> = {
+  ON_HOLD: 'warning',
+  IN_PROGRESS: 'info',
+  COMPLETED: 'success',
+  CANCELLED: 'danger',
+};
+
 export const ProjectStatusBadge = ({ status }: { status: ProjectStatus }) => (
-  <Badge tone={status === 'COMPLETED' ? 'success' : 'brand'} dot>
-    {PROJECT_STATUS_LABELS[status]}
+  <Badge tone={PROJECT_STATUS_TONES[status] ?? 'neutral'} dot>
+    {PROJECT_STATUS_LABELS[status] ?? status}
   </Badge>
 );
 

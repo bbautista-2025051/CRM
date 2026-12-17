@@ -15,7 +15,7 @@ export interface OpportunityStageOption {
 }
 export type OpportunityStatus = 'OPEN' | 'WON' | 'LOST';
 export type SaleStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED';
-export type ProjectStatus = 'ACTIVE' | 'COMPLETED';
+export type ProjectStatus = 'ON_HOLD' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type TaskStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
 export type TicketStage = 'IN_PROGRESS' | 'ACCEPTED' | 'REJECTED';
 
@@ -349,11 +349,19 @@ export interface ProjectTask {
   title: string;
   description: string | null;
   assigneeId: string;
+  contractorName?: string | null;
+  isExternalContractor?: boolean;
   status: TaskStatus;
   dueDate: string | null;
   createdAt: string;
   updatedAt: string;
   assignee?: { id: string; name: string; email?: string; avatarUrl: string | null; role?: Role } | null;
+  project?: {
+    id: string;
+    name: string;
+    status: ProjectStatus;
+    company?: { id: string; name: string } | null;
+  };
 }
 
 export interface ProjectTaskCounts {
@@ -431,7 +439,13 @@ export interface CompanyFile {
 export interface ProjectListResponse {
   data: Project[];
   meta: PaginationMeta;
-  counts: { ACTIVE: number; COMPLETED: number; total: number };
+  counts: {
+    ON_HOLD: number;
+    IN_PROGRESS: number;
+    COMPLETED: number;
+    CANCELLED: number;
+    total: number;
+  };
 }
 
 export interface ProjectFile {

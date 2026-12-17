@@ -299,13 +299,13 @@ export const TeamPage = () => {
                             />
                           </div>
                           <div>
-                            <label className="label">Responsable</label>
+                            <label className="label">Supervisor</label>
                             <select
                               className="input-base w-full"
                               name="assigneeId"
                               defaultValue=""
                             >
-                              <option value="">Selecciona un integrante</option>
+                              <option value="">Selecciona un supervisor</option>
                               {users.map((member) => (
                                 <option key={member.id} value={member.id}>
                                   {member.name}
