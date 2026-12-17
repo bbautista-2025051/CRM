@@ -33,6 +33,10 @@ export const saleListQuerySchema = paginationQuerySchema.extend({
       'amount',
       'status',
       'ticketNumber',
+      'client',
+      'company',
+      'owner',
+      'opportunity',
       'createdAt',
       'updatedAt',
     ])

@@ -109,7 +109,22 @@ export const listSales = async (params: ListParams) => {
           { ticketNumber: { sort: params.sortOrder, nulls: 'last' as const } },
           { saleNumber: params.sortOrder },
         ]
-      : buildOrderBy(params.sortBy, SORTABLE, params.sortOrder, 'saleDate');
+      : params.sortBy === 'client'
+        ? [
+            { client: { firstName: params.sortOrder } },
+            { client: { lastName: params.sortOrder } },
+            { saleNumber: params.sortOrder },
+          ]
+        : params.sortBy === 'company'
+          ? [{ company: { name: params.sortOrder } }, { saleNumber: params.sortOrder }]
+          : params.sortBy === 'owner'
+            ? [{ owner: { name: params.sortOrder } }, { saleNumber: params.sortOrder }]
+            : params.sortBy === 'opportunity'
+              ? [
+                  { opportunity: { name: params.sortOrder } },
+                  { saleNumber: params.sortOrder },
+                ]
+              : buildOrderBy(params.sortBy, SORTABLE, params.sortOrder, 'saleNumber');
 
   const [total, sales] = await prisma.$transaction([
     prisma.sale.count({ where }),
@@ -600,7 +615,7 @@ export const updateSale = async (
         name: projectName,
         companyId: sale.companyId ?? null,
         managerId: sale.ownerId,
-        status: 'ACTIVE',
+        status: 'IN_PROGRESS',
         number: await generateProjectNumber(prisma as unknown as Prisma.TransactionClient),
       },
     });

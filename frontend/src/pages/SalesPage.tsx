@@ -47,6 +47,20 @@ import {
 } from '@/components/ui/Dropdown';
 import type { Sale } from '@/types';
 
+const SORT_OPTIONS = [
+  { value: 'saleNumber-desc', label: 'Más recientes', sortBy: 'saleNumber', sortOrder: 'desc' },
+  { value: 'saleNumber-asc', label: 'Más antiguas', sortBy: 'saleNumber', sortOrder: 'asc' },
+  { value: 'opportunity-asc', label: 'Nombre (A-Z)', sortBy: 'opportunity', sortOrder: 'asc' },
+  { value: 'opportunity-desc', label: 'Nombre (Z-A)', sortBy: 'opportunity', sortOrder: 'desc' },
+  { value: 'client-asc', label: 'Cliente (A-Z)', sortBy: 'client', sortOrder: 'asc' },
+  { value: 'company-asc', label: 'Empresa (A-Z)', sortBy: 'company', sortOrder: 'asc' },
+  { value: 'owner-asc', label: 'Responsable (A-Z)', sortBy: 'owner', sortOrder: 'asc' },
+  { value: 'saleDate-desc', label: 'Fecha (reciente)', sortBy: 'saleDate', sortOrder: 'desc' },
+  { value: 'saleDate-asc', label: 'Fecha (antigua)', sortBy: 'saleDate', sortOrder: 'asc' },
+  { value: 'amount-desc', label: 'Importe (mayor)', sortBy: 'amount', sortOrder: 'desc' },
+  { value: 'amount-asc', label: 'Importe (menor)', sortBy: 'amount', sortOrder: 'asc' },
+] as const;
+
 export const SalesPage = () => {
   usePageTitle('Negocio');
   const { user } = useAuth();
@@ -75,12 +89,15 @@ export const SalesPage = () => {
   const [companyId, setCompanyId] = useState(companyParam);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [sortValue, setSortValue] = useState('saleNumber-desc');
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebouncedValue(search, 300);
+  const activeSort =
+    SORT_OPTIONS.find((option) => option.value === sortValue) ?? SORT_OPTIONS[0];
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, status, ownerId, companyId, dateFrom, dateTo]);
+  }, [debouncedSearch, status, ownerId, companyId, dateFrom, dateTo, sortValue]);
 
   useEffect(() => {
     if (!createRequested && !openRequested) return;
@@ -117,6 +134,7 @@ export const SalesPage = () => {
         companyId,
         dateFrom,
         dateTo,
+        sortValue,
       },
     ],
     queryFn: () =>
@@ -129,8 +147,8 @@ export const SalesPage = () => {
         companyId: companyId || undefined,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
-        sortBy: 'saleNumber',
-        sortOrder: 'desc',
+        sortBy: activeSort.sortBy,
+        sortOrder: activeSort.sortOrder,
       }),
   });
 
@@ -218,6 +236,8 @@ export const SalesPage = () => {
     setCompanyId('');
     setDateFrom('');
     setDateTo('');
+    setSortValue('saleNumber-desc');
+    setPage(1);
   };
 
   const sales = query.data?.data ?? [];
@@ -229,6 +249,7 @@ export const SalesPage = () => {
       companyId ||
       dateFrom ||
       dateTo ||
+      sortValue !== 'saleNumber-desc' ||
       // Para los administradores, ver todas las ventas es el alcance por
       // defecto; elegir un responsable sí es un filtro activo.
       isAdminUser ? ownerId !== '' : ownerId !== ownSalesId,
@@ -308,79 +329,148 @@ export const SalesPage = () => {
       ) : null}
 
       <Card>
-        <div className="flex flex-col gap-3 border-b border-line p-4 xl:flex-row xl:items-center">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Buscar por nombre, número, cliente o empresa…"
-            className="xl:w-72"
-          />
-          <div className="flex flex-1 flex-wrap items-center gap-2">
-            <Select
-              aria-label="Filtrar por estado"
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-              className="w-auto min-w-[140px]"
-            >
-              <option value="">Todos los estados</option>
-              <option value="PENDING">Pendientes</option>
-              <option value="CONFIRMED">Confirmadas</option>
-              <option value="CANCELLED">Canceladas</option>
-            </Select>
-            <Select
-              aria-label="Filtrar por empresa"
-              value={companyId}
-              onChange={(event) => setCompanyId(event.target.value)}
-              className="w-auto min-w-[170px]"
-            >
-              <option value="">Todas las empresas</option>
-              {companies.data?.map((company) => (
-                <option key={company.id} value={company.id}>
-                  {company.name}
-                </option>
-              ))}
-            </Select>
-            {user?.role === 'ADMIN' ? (
-              <Select
-                aria-label="Filtrar por responsable"
-                value={ownerId}
-                onChange={(event) => setOwnerId(event.target.value)}
-                className="w-auto min-w-[160px]"
+        <div className="space-y-4 border-b border-line p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar por nombre, número, cliente o empresa…"
+              className="w-full sm:flex-1"
+            />
+            <div className="flex items-center justify-between gap-3 sm:justify-end">
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                Reiniciar filtros
+              </Button>
+              <span className="whitespace-nowrap text-xs text-muted">
+                {meta
+                  ? `${formatNumber(meta.total)} ventas${
+                      ownerId === ownSalesId ? ' tuyas' : ownerId ? '' : ' en total'
+                    }`
+                  : ''}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div>
+              <label
+                htmlFor="sales-filter-status"
+                className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted"
               >
-                <option value="">Todos los responsables</option>
-                {users.data?.data.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
+                Estado
+              </label>
+              <Select
+                id="sales-filter-status"
+                aria-label="Filtrar por estado"
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+                className="w-full"
+              >
+                <option value="">Todos los estados</option>
+                <option value="PENDING">Pendientes</option>
+                <option value="CONFIRMED">Confirmadas</option>
+                <option value="CANCELLED">Canceladas</option>
+              </Select>
+            </div>
+            <div>
+              <label
+                htmlFor="sales-filter-company"
+                className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted"
+              >
+                Empresa
+              </label>
+              <Select
+                id="sales-filter-company"
+                aria-label="Filtrar por empresa"
+                value={companyId}
+                onChange={(event) => setCompanyId(event.target.value)}
+                className="w-full"
+              >
+                <option value="">Todas las empresas</option>
+                {companies.data?.map((company) => (
+                  <option key={company.id} value={company.id}>
+                    {company.name}
                   </option>
                 ))}
               </Select>
+            </div>
+            {user?.role === 'ADMIN' ? (
+              <div>
+                <label
+                  htmlFor="sales-filter-owner"
+                  className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted"
+                >
+                  Responsable
+                </label>
+                <Select
+                  id="sales-filter-owner"
+                  aria-label="Filtrar por responsable"
+                  value={ownerId}
+                  onChange={(event) => setOwnerId(event.target.value)}
+                  className="w-full"
+                >
+                  <option value="">Todos los responsables</option>
+                  {users.data?.data.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             ) : null}
-            <Input
-              type="date"
-              aria-label="Ventas desde"
-              value={dateFrom}
-              onChange={(event) => setDateFrom(event.target.value)}
-              className="w-auto"
-            />
-            <Input
-              type="date"
-              aria-label="Ventas hasta"
-              value={dateTo}
-              onChange={(event) => setDateTo(event.target.value)}
-              className="w-auto"
-            />
-            {hasFilters ? (
-              <Button variant="ghost" size="sm" onClick={clearFilters}>
-                Limpiar filtros
-              </Button>
-            ) : null}
-            <span className="ml-auto text-xs text-muted">
-              {meta
-                ? `${formatNumber(meta.total)} ventas${
-                    ownerId === ownSalesId ? ' tuyas' : ownerId ? '' : ' en total'
-                  }`
-                : ''}
-            </span>
+            <div>
+              <label
+                htmlFor="sales-filter-from"
+                className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted"
+              >
+                Desde
+              </label>
+              <Input
+                id="sales-filter-from"
+                type="date"
+                aria-label="Ventas desde"
+                value={dateFrom}
+                onChange={(event) => setDateFrom(event.target.value)}
+                className="w-full"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="sales-filter-to"
+                className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted"
+              >
+                Hasta
+              </label>
+              <Input
+                id="sales-filter-to"
+                type="date"
+                aria-label="Ventas hasta"
+                value={dateTo}
+                onChange={(event) => setDateTo(event.target.value)}
+                className="w-full"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-1">
+              <label
+                htmlFor="sales-sort"
+                className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted"
+              >
+                Ordenar por
+              </label>
+              <Select
+                id="sales-sort"
+                aria-label="Ordenar ventas"
+                value={sortValue}
+                onChange={(event) => setSortValue(event.target.value)}
+                className="w-full"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
           </div>
         </div>
 
@@ -400,7 +490,7 @@ export const SalesPage = () => {
             action={
               hasFilters ? (
                 <Button variant="secondary" size="sm" onClick={clearFilters}>
-                  Limpiar filtros
+                  Reiniciar filtros
                 </Button>
               ) : (
                 <Button
@@ -415,7 +505,42 @@ export const SalesPage = () => {
           />
         ) : (
           <>
-            <div className="table-wrap">
+            <div className="divide-y divide-line md:hidden">
+              {sales.map((sale) => (
+                <button
+                  key={sale.id}
+                  type="button"
+                  onClick={() => navigate(`/negocio/venta/${sale.id}`)}
+                  className="block w-full px-4 py-4 text-left transition hover:bg-elevated/40"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">
+                        {sale.opportunity?.name ?? sale.saleNumber}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-muted">
+                        {sale.saleNumber}
+                        {sale.opportunity ? ` · ${sale.client ? `${sale.client.firstName} ${sale.client.lastName}` : 'Sin cliente'}` : ''}
+                      </p>
+                    </div>
+                    <SaleStatusBadge status={sale.status} />
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-muted">
+                    <span className="truncate">
+                      {sale.company?.name ?? 'Sin empresa'}
+                    </span>
+                    <span className="truncate text-right">
+                      {sale.owner?.name ?? 'Sin responsable'}
+                    </span>
+                    <span className="truncate">{formatDate(sale.saleDate)}</span>
+                    <span className="text-right font-semibold text-ink">
+                      {formatMoney(sale.amount, sale.currency)}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <div className="table-wrap hidden overflow-x-auto md:block">
               <table className="table-base">
                 <thead>
                   <tr>
