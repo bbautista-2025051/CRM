@@ -40,6 +40,12 @@ financeRouter.get(
   controller.dashboard,
 );
 financeRouter.get(
+  '/party',
+  canRead,
+  validate({ query: partyQuerySchema }),
+  controller.partyFinance,
+);
+financeRouter.get(
   '/profitability',
   canRead,
   validate({ query: dateRangeQuerySchema }),

@@ -458,6 +458,8 @@ export const financeApi = {
     api.get<DataEnvelope<any>>(`/api/finance/dashboard${buildQuery(params)}`),
   profitability: (params: Record<string, string | number | undefined> = {}) =>
     api.get<DataEnvelope<any>>(`/api/finance/profitability${buildQuery(params)}`),
+  party: (params: Record<string, string | number | undefined> = {}) =>
+    api.get<DataEnvelope<any>>(`/api/finance/party${buildQuery(params)}`),
   invoices: (params: Record<string, string | number | undefined> = {}) =>
     api.get<{ data: any[]; meta: any }>(`/api/finance/invoices${buildQuery(params)}`),
   invoice: (id: string) => api.get<DataEnvelope<any>>(`/api/finance/invoices/${id}`),

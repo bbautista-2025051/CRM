@@ -22,6 +22,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useConfirm } from '@/providers/ConfirmProvider';
 import { useToast } from '@/providers/ToastProvider';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { EntityFinanceCard } from '@/components/finance/EntityFinanceCard';
 import { useOpportunityStages } from '@/hooks/queries';
 import { companiesApi, unwrap } from '@/lib/endpoints';
 import { canArchive } from '@/lib/permissions';
@@ -472,6 +473,8 @@ export const CompanyDetailPage = () => {
               </div>
             </CardBody>
           </Card>
+
+          <EntityFinanceCard companyId={company.id} />
 
           <Card>
             <CardHeader title="Acciones rápidas" />
