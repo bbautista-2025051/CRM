@@ -35,7 +35,7 @@ export const FinanceShell = ({ children }: { children: ReactNode }) => {
       <App1Sidebar module="finance" />
       <SidebarInset className="min-w-0 bg-background text-foreground">
         <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6">
-          <SidebarTrigger aria-label="Toggle navigation" />
+          <SidebarTrigger aria-label="Toggle navigation" className="lg:hidden" />
 
           <div className="flex min-w-0 items-center gap-2">
             <Wallet className="hidden h-4 w-4 text-brand sm:block" />
