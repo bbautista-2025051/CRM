@@ -6,6 +6,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
+import { FilterField } from '@/components/ui/FilterBar';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { TableSkeleton } from '@/components/ui/Skeleton';
@@ -201,22 +202,32 @@ export const ExpensesTab = ({
           }
         />
         <CardBody className="space-y-3 p-4">
-          <div className="flex flex-wrap gap-2">
-            <Input
-              className="w-full sm:w-64"
-              placeholder="Buscar gasto, proveedor o categoría"
-              leadingIcon={<Search className="h-4 w-4" />}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <Select className="w-full sm:w-56" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">Todas las categorías</option>
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </Select>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <FilterField label="Buscar" htmlFor="expenses-filter-search" className="sm:col-span-2">
+              <Input
+                id="expenses-filter-search"
+                className="w-full"
+                placeholder="Buscar gasto, proveedor o categoría"
+                leadingIcon={<Search className="h-4 w-4" />}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </FilterField>
+            <FilterField label="Categoría" htmlFor="expenses-filter-category">
+              <Select
+                id="expenses-filter-category"
+                className="w-full"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                <option value="">Todas las categorías</option>
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </Select>
+            </FilterField>
           </div>
           {actionError ? <p className="text-[13px] text-rose-600 dark:text-rose-400">{actionError}</p> : null}
         </CardBody>

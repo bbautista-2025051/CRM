@@ -22,6 +22,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterBar, FilterField } from '@/components/ui/FilterBar';
 import { Select } from '@/components/ui/Input';
 import { Pagination } from '@/components/ui/Pagination';
 import { TableSkeleton } from '@/components/ui/Skeleton';
@@ -144,19 +145,25 @@ export const UsersPage = () => {
       </div>
 
       <Card>
-        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Buscar por nombre o correo…"
-            className="sm:w-72"
-          />
-          <div className="flex flex-1 flex-wrap items-center gap-2">
+        <FilterBar
+          className="border-b border-line"
+          search={
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar por nombre o correo…"
+            />
+          }
+          onReset={clearFilters}
+          count={meta ? `${formatNumber(meta.total)} usuarios` : undefined}
+        >
+          <FilterField label="Rol" htmlFor="users-filter-role">
             <Select
+              id="users-filter-role"
               aria-label="Filtrar por rol"
               value={role}
               onChange={(event) => setRole(event.target.value)}
-              className="w-auto min-w-[150px]"
+              className="w-full"
             >
               <option value="">Todos los roles</option>
               {ROLE_OPTIONS.map((roleOption) => (
@@ -165,26 +172,21 @@ export const UsersPage = () => {
                 </option>
               ))}
             </Select>
+          </FilterField>
+          <FilterField label="Estado" htmlFor="users-filter-status">
             <Select
+              id="users-filter-status"
               aria-label="Filtrar por estado"
               value={status}
               onChange={(event) => setStatus(event.target.value)}
-              className="w-auto min-w-[140px]"
+              className="w-full"
             >
               <option value="">Todos los estados</option>
               <option value="ACTIVE">Activos</option>
               <option value="INACTIVE">Inactivos</option>
             </Select>
-            {hasFilters ? (
-              <Button variant="ghost" size="sm" onClick={clearFilters}>
-                Limpiar filtros
-              </Button>
-            ) : null}
-            <span className="ml-auto text-xs text-muted">
-              {meta ? `${formatNumber(meta.total)} usuarios` : ''}
-            </span>
-          </div>
-        </div>
+          </FilterField>
+        </FilterBar>
 
         {query.isLoading ? (
           <TableSkeleton rows={8} columns={5} />

@@ -24,6 +24,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterBar, FilterField } from '@/components/ui/FilterBar';
 import { Select } from '@/components/ui/Input';
 import { Pagination } from '@/components/ui/Pagination';
 import { TableSkeleton } from '@/components/ui/Skeleton';
@@ -136,29 +137,42 @@ export const CompaniesPage = () => {
       />
 
       <Card>
-        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Buscar por nombre, NIT o correo…"
-            className="sm:w-80"
-          />
-          <div className="flex flex-1 flex-wrap items-center gap-2">
+        <FilterBar
+          className="border-b border-line"
+          search={
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar por nombre, NIT o correo…"
+            />
+          }
+          onReset={() => {
+            setSearch('');
+            setStatus('');
+            setSector('');
+          }}
+          count={meta ? `${formatNumber(meta.total)} empresas` : undefined}
+        >
+          <FilterField label="Estado" htmlFor="companies-filter-status">
             <Select
+              id="companies-filter-status"
               aria-label="Filtrar por estado"
               value={status}
               onChange={(event) => setStatus(event.target.value)}
-              className="w-auto min-w-[140px]"
+              className="w-full"
             >
               <option value="">Todos los estados</option>
               <option value="ACTIVE">Activas</option>
               <option value="ARCHIVED">Archivadas</option>
             </Select>
+          </FilterField>
+          <FilterField label="Sector" htmlFor="companies-filter-sector">
             <Select
+              id="companies-filter-sector"
               aria-label="Filtrar por sector"
               value={sector}
               onChange={(event) => setSector(event.target.value)}
-              className="w-auto min-w-[150px]"
+              className="w-full"
             >
               <option value="">Todos los sectores</option>
               {sectors.data?.map((item) => (
@@ -167,24 +181,8 @@ export const CompaniesPage = () => {
                 </option>
               ))}
             </Select>
-            {hasFilters ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSearch('');
-                  setStatus('');
-                  setSector('');
-                }}
-              >
-                Limpiar filtros
-              </Button>
-            ) : null}
-            <span className="ml-auto text-xs text-muted">
-              {meta ? `${formatNumber(meta.total)} empresas` : ''}
-            </span>
-          </div>
-        </div>
+          </FilterField>
+        </FilterBar>
 
         {query.isLoading ? (
           <TableSkeleton rows={8} columns={6} />

@@ -35,6 +35,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterBar, FilterField } from '@/components/ui/FilterBar';
 import { Input, Select } from '@/components/ui/Input';
 import { Pagination } from '@/components/ui/Pagination';
 import { TableSkeleton } from '@/components/ui/Skeleton';
@@ -330,15 +331,21 @@ export const OpportunitiesPage = () => {
       )}
 
       <Card>
-        <div className="flex flex-col gap-3 border-b border-line p-4 xl:flex-row xl:items-center">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Buscar por nombre, empresa o cliente…"
-            className="xl:w-72"
-          />
-          <div className="flex flex-1 flex-wrap items-center gap-2">
+        <FilterBar
+          className="border-b border-line"
+          search={
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar por nombre, empresa o cliente…"
+            />
+          }
+          onReset={clearFilters}
+          count={meta ? `${formatNumber(meta.total)} oportunidades` : undefined}
+        >
+          <FilterField label="Etapa" htmlFor="opportunities-filter-stage">
             <Select
+              id="opportunities-filter-stage"
               aria-label="Filtrar por etapa"
               value={stage}
               onChange={(event) => {
@@ -350,7 +357,7 @@ export const OpportunitiesPage = () => {
                 }
                 setStage(next);
               }}
-              className="w-auto min-w-[140px]"
+              className="w-full"
             >
               <option value="">Todas las etapas</option>
               {stageOptions.map((item) => (
@@ -362,22 +369,28 @@ export const OpportunitiesPage = () => {
                 <option value="__new_stage__">+ Agregar nueva etapa</option>
               ) : null}
             </Select>
+          </FilterField>
+          <FilterField label="Estado" htmlFor="opportunities-filter-status">
             <Select
+              id="opportunities-filter-status"
               aria-label="Filtrar por estado"
               value={status}
               onChange={(event) => setStatus(event.target.value)}
-              className="w-auto min-w-[130px]"
+              className="w-full"
             >
               <option value="">Todos los estados</option>
               <option value="OPEN">Abiertas</option>
               <option value="WON">Ganadas</option>
               <option value="LOST">Perdidas</option>
             </Select>
+          </FilterField>
+          <FilterField label="Empresa" htmlFor="opportunities-filter-company">
             <Select
+              id="opportunities-filter-company"
               aria-label="Filtrar por empresa"
               value={companyId}
               onChange={(event) => setCompanyId(event.target.value)}
-              className="w-auto min-w-[170px]"
+              className="w-full"
             >
               <option value="">Todas las empresas</option>
               {companies.data?.map((company) => (
@@ -386,12 +399,15 @@ export const OpportunitiesPage = () => {
                 </option>
               ))}
             </Select>
-            {user?.role === 'ADMIN' ? (
+          </FilterField>
+          {user?.role === 'ADMIN' ? (
+            <FilterField label="Responsable" htmlFor="opportunities-filter-owner">
               <Select
+                id="opportunities-filter-owner"
                 aria-label="Filtrar por responsable"
                 value={ownerId}
                 onChange={(event) => setOwnerId(event.target.value)}
-                className="w-auto min-w-[160px]"
+                className="w-full"
               >
                 <option value="">Todos los responsables</option>
                 {users.data?.data.map((option) => (
@@ -400,17 +416,9 @@ export const OpportunitiesPage = () => {
                   </option>
                 ))}
               </Select>
-            ) : null}
-            {hasFilters ? (
-              <Button variant="ghost" size="sm" onClick={clearFilters}>
-                Limpiar filtros
-              </Button>
-            ) : null}
-            <span className="ml-auto text-xs text-muted">
-              {meta ? `${formatNumber(meta.total)} oportunidades` : ''}
-            </span>
-          </div>
-        </div>
+            </FilterField>
+          ) : null}
+        </FilterBar>
 
         {query.isLoading ? (
           <TableSkeleton rows={8} columns={6} />

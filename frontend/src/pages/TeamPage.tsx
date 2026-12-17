@@ -22,6 +22,7 @@ import { ROLE_LABELS } from '@/lib/labels';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterBar, FilterField } from '@/components/ui/FilterBar';
 import { Select } from '@/components/ui/Input';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
@@ -152,19 +153,29 @@ export const TeamPage = () => {
       </div>
 
       <Card>
-        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Buscar integrante, tarea o proyecto…"
-            className="sm:w-80"
-          />
-          <div className="flex flex-1 flex-wrap items-center gap-2">
+        <FilterBar
+          className="border-b border-line"
+          search={
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar integrante, tarea o proyecto…"
+            />
+          }
+          onReset={() => {
+            setSearch('');
+            setProjectId('');
+            setStatus('');
+          }}
+          count={`${projects.length} proyectos visibles`}
+        >
+          <FilterField label="Proyecto" htmlFor="team-filter-project">
             <Select
+              id="team-filter-project"
               aria-label="Filtrar por proyecto"
               value={projectId}
               onChange={(event: React.ChangeEvent<HTMLSelectElement>) => setProjectId(event.target.value)}
-              className="w-auto min-w-[200px]"
+              className="w-full"
             >
               <option value="">Todos los proyectos</option>
               {overview?.projects.map((project) => (
@@ -173,21 +184,23 @@ export const TeamPage = () => {
                 </option>
               ))}
             </Select>
+          </FilterField>
+          <FilterField label="Estado" htmlFor="team-filter-status">
             <Select
+              id="team-filter-status"
               aria-label="Filtrar por estado"
               value={status}
               onChange={(event) => setStatus(event.target.value)}
-              className="w-auto min-w-[140px]"
+              className="w-full"
             >
               <option value="">Todos los estados</option>
-              <option value="ACTIVE">Activos</option>
-              <option value="COMPLETED">Terminados</option>
+              <option value="ON_HOLD">En espera</option>
+              <option value="IN_PROGRESS">En proceso</option>
+              <option value="COMPLETED">Finalizados</option>
+              <option value="CANCELLED">Cancelados</option>
             </Select>
-            <span className="ml-auto text-xs text-muted">
-              {projects.length} proyectos visibles
-            </span>
-          </div>
-        </div>
+          </FilterField>
+        </FilterBar>
 
         {query.isLoading ? (
           <div className="space-y-3 p-4">

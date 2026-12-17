@@ -6,6 +6,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
+import { FilterField } from '@/components/ui/FilterBar';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { TableSkeleton } from '@/components/ui/Skeleton';
@@ -188,21 +189,31 @@ export const PayablesTab = ({ from, to, onChanged }: { from: string; to: string;
           }
         />
         <CardBody className="space-y-3 p-4">
-          <div className="flex flex-wrap gap-2">
-            <Input
-              className="w-full sm:w-64"
-              placeholder="Buscar proveedor, concepto o categoría"
-              leadingIcon={<Search className="h-4 w-4" />}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <Select className="w-full sm:w-44" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">Todos los estados</option>
-              <option value="PENDING">Pendiente</option>
-              <option value="PARTIAL">Parcial</option>
-              <option value="PAID">Pagada</option>
-              <option value="OVERDUE">Vencida</option>
-            </Select>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <FilterField label="Buscar" htmlFor="payables-filter-search" className="sm:col-span-2">
+              <Input
+                id="payables-filter-search"
+                className="w-full"
+                placeholder="Buscar proveedor, concepto o categoría"
+                leadingIcon={<Search className="h-4 w-4" />}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </FilterField>
+            <FilterField label="Estado" htmlFor="payables-filter-status">
+              <Select
+                id="payables-filter-status"
+                className="w-full"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="">Todos los estados</option>
+                <option value="PENDING">Pendiente</option>
+                <option value="PARTIAL">Parcial</option>
+                <option value="PAID">Pagada</option>
+                <option value="OVERDUE">Vencida</option>
+              </Select>
+            </FilterField>
           </div>
           {actionError ? <p className="text-[13px] text-rose-600 dark:text-rose-400">{actionError}</p> : null}
         </CardBody>

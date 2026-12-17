@@ -28,6 +28,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterBar, FilterField } from '@/components/ui/FilterBar';
 import { Select } from '@/components/ui/Input';
 import { Pagination } from '@/components/ui/Pagination';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -205,36 +206,34 @@ export const ProjectsPage = () => {
           />
         </div>
 
-        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Buscar proyecto o empresa…"
-            className="sm:w-72"
-          />
-          <div className="flex flex-1 flex-wrap items-center gap-2">
+        <FilterBar
+          className="border-b border-line"
+          search={
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar proyecto o empresa…"
+            />
+          }
+          onReset={resetFilters}
+          count={meta ? `${formatNumber(meta.total)} proyectos` : undefined}
+        >
+          <FilterField label="Ordenar por" htmlFor="projects-filter-sort">
             <Select
+              id="projects-filter-sort"
               aria-label="Ordenar proyectos"
               value={sortValue}
               onChange={(event) => setSortValue(event.target.value)}
-              className="sm:w-56"
+              className="w-full"
             >
               {SORT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  Ordenar: {option.label}
+                  {option.label}
                 </option>
               ))}
             </Select>
-            {hasFilters ? (
-              <Button variant="ghost" size="sm" onClick={resetFilters}>
-                Reiniciar filtros
-              </Button>
-            ) : null}
-            <span className="ml-auto text-xs text-muted">
-              {meta ? `${formatNumber(meta.total)} proyectos` : ''}
-            </span>
-          </div>
-        </div>
+          </FilterField>
+        </FilterBar>
 
         {query.isLoading ? (
           <div className="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-3">

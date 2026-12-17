@@ -6,6 +6,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
+import { FilterField } from '@/components/ui/FilterBar';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { TableSkeleton } from '@/components/ui/Skeleton';
@@ -150,28 +151,45 @@ export const TaxesTab = ({ from, to }: { from: string; to: string }) => {
           }
         />
         <CardBody className="space-y-3 p-4">
-          <div className="flex flex-wrap gap-2">
-            <Input
-              className="w-full sm:w-64"
-              placeholder="Buscar periodo o notas"
-              leadingIcon={<Search className="h-4 w-4" />}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <Select className="w-full sm:w-40" value={type} onChange={(e) => setType(e.target.value)}>
-              <option value="">Todos los tipos</option>
-              {Object.entries(TAX_TYPES).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-            <Select className="w-full sm:w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">Todos los estados</option>
-              <option value="PENDING">Pendiente</option>
-              <option value="PAID">Pagado</option>
-              <option value="OVERDUE">Vencido</option>
-            </Select>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <FilterField label="Buscar" htmlFor="taxes-filter-search" className="sm:col-span-2">
+              <Input
+                id="taxes-filter-search"
+                className="w-full"
+                placeholder="Buscar periodo o notas"
+                leadingIcon={<Search className="h-4 w-4" />}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </FilterField>
+            <FilterField label="Tipo" htmlFor="taxes-filter-type">
+              <Select
+                id="taxes-filter-type"
+                className="w-full"
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+              >
+                <option value="">Todos los tipos</option>
+                {Object.entries(TAX_TYPES).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </FilterField>
+            <FilterField label="Estado" htmlFor="taxes-filter-status">
+              <Select
+                id="taxes-filter-status"
+                className="w-full"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="">Todos los estados</option>
+                <option value="PENDING">Pendiente</option>
+                <option value="PAID">Pagado</option>
+                <option value="OVERDUE">Vencido</option>
+              </Select>
+            </FilterField>
           </div>
           {actionError ? <p className="text-[13px] text-rose-600 dark:text-rose-400">{actionError}</p> : null}
         </CardBody>

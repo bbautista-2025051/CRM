@@ -30,6 +30,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Input, Select } from '@/components/ui/Input';
+import { FilterBar, FilterField } from '@/components/ui/FilterBar';
 import { Pagination } from '@/components/ui/Pagination';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -188,30 +189,39 @@ export const TicketsPage = () => {
       />
 
       <Card>
-        <div className="flex flex-col gap-3 border-b border-line p-4 xl:flex-row xl:items-start">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Buscar por No. ticket, cliente, empresa o venta…"
-            className="xl:w-80"
-          />
-          <div className="flex flex-1 flex-wrap items-center gap-2">
+        <FilterBar
+          className="border-b border-line"
+          search={
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar por No. ticket, cliente, empresa o venta…"
+            />
+          }
+          onReset={clearFilters}
+          count={meta ? `${formatNumber(meta.total)} tickets` : undefined}
+        >
+          <FilterField label="Estado" htmlFor="tickets-filter-stage">
             <Select
+              id="tickets-filter-stage"
               aria-label="Filtrar por estado del ticket"
               value={stage}
               onChange={(event) => setStage(event.target.value)}
-              className="w-auto min-w-[150px]"
+              className="w-full"
             >
               <option value="">Todos los estados</option>
               <option value="IN_PROGRESS">Progreso</option>
               <option value="ACCEPTED">Aceptada</option>
               <option value="REJECTED">Rechazada</option>
             </Select>
+          </FilterField>
+          <FilterField label="Empresa" htmlFor="tickets-filter-company">
             <Select
+              id="tickets-filter-company"
               aria-label="Filtrar por empresa"
               value={companyId}
               onChange={(event) => setCompanyId(event.target.value)}
-              className="w-auto min-w-[170px]"
+              className="w-full"
             >
               <option value="">Todas las empresas</option>
               {companies.data?.map((company) => (
@@ -220,11 +230,14 @@ export const TicketsPage = () => {
                 </option>
               ))}
             </Select>
+          </FilterField>
+          <FilterField label="Cliente" htmlFor="tickets-filter-client">
             <Select
+              id="tickets-filter-client"
               aria-label="Filtrar por cliente"
               value={clientId}
               onChange={(event) => setClientId(event.target.value)}
-              className="w-auto min-w-[180px]"
+              className="w-full"
             >
               <option value="">Todos los clientes</option>
               {clients.data?.map((client) => (
@@ -233,12 +246,15 @@ export const TicketsPage = () => {
                 </option>
               ))}
             </Select>
-            {user?.role === 'ADMIN' ? (
+          </FilterField>
+          {user?.role === 'ADMIN' ? (
+            <FilterField label="Responsable" htmlFor="tickets-filter-owner">
               <Select
+                id="tickets-filter-owner"
                 aria-label="Filtrar por responsable"
                 value={ownerId}
                 onChange={(event) => setOwnerId(event.target.value)}
-                className="w-auto min-w-[160px]"
+                className="w-full"
               >
                 <option value="">Todos los responsables</option>
                 {users.data?.data.map((option) => (
@@ -247,31 +263,29 @@ export const TicketsPage = () => {
                   </option>
                 ))}
               </Select>
-            ) : null}
+            </FilterField>
+          ) : null}
+          <FilterField label="Desde" htmlFor="tickets-filter-from">
             <Input
+              id="tickets-filter-from"
               type="date"
               aria-label="Ventas desde"
               value={dateFrom}
               onChange={(event) => setDateFrom(event.target.value)}
-              className="w-auto"
+              className="w-full"
             />
+          </FilterField>
+          <FilterField label="Hasta" htmlFor="tickets-filter-to">
             <Input
+              id="tickets-filter-to"
               type="date"
               aria-label="Ventas hasta"
               value={dateTo}
               onChange={(event) => setDateTo(event.target.value)}
-              className="w-auto"
+              className="w-full"
             />
-            {hasFilters ? (
-              <Button variant="ghost" size="sm" onClick={clearFilters}>
-                Limpiar filtros
-              </Button>
-            ) : null}
-            <span className="ml-auto text-xs text-muted">
-              {meta ? `${formatNumber(meta.total)} tickets` : ''}
-            </span>
-          </div>
-        </div>
+          </FilterField>
+        </FilterBar>
 
         {query.isLoading ? (
           <TableSkeleton rows={8} columns={6} />
