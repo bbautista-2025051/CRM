@@ -20,6 +20,7 @@ import {
   projectCostBodySchema,
   projectCostUpdateSchema,
   projectFinanceQuerySchema,
+  reportQuerySchema,
   taxBodySchema,
   taxListQuerySchema,
   taxUpdateSchema,
@@ -50,6 +51,13 @@ financeRouter.get(
   canRead,
   validate({ query: dateRangeQuerySchema }),
   controller.profitability,
+);
+financeRouter.get('/accounts', canRead, controller.listAccountingAccounts);
+financeRouter.get(
+  '/reports',
+  canRead,
+  validate({ query: reportQuerySchema }),
+  controller.reports,
 );
 
 // Facturas / CxC

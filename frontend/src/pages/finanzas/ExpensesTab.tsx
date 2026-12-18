@@ -64,20 +64,27 @@ export const ExpensesTab = ({
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [projects, setProjects] = useState<any[]>([]);
+  const [accounts, setAccounts] = useState<any[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState({
+  const emptyForm = () => ({
     name: '',
     category: categories[0],
     description: '',
     supplier: '',
     date: todayISO(),
-    amount: '',
+    itemKind: 'SERVICE',
+    accountingAccountId: '',
+    quantity: '1',
+    unitPrice: '',
+    taxRate: '0',
     frequency: '',
     projectId: '',
   });
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<any>(null);
+  const [form, setForm] = useState(emptyForm());
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -109,20 +116,12 @@ export const ExpensesTab = ({
   useEffect(() => {
     if (!canWrite) return;
     projectsApi.list({ pageSize: 100 }).then((res) => setProjects(res.data ?? [])).catch(() => undefined);
+    financeApi.accounts().then((res) => setAccounts(res.data ?? [])).catch(() => undefined);
   }, [canWrite]);
 
   const openCreate = () => {
     setEditing(null);
-    setForm({
-      name: '',
-      category: categories[0],
-      description: '',
-      supplier: '',
-      date: todayISO(),
-      amount: '',
-      frequency: '',
-      projectId: '',
-    });
+    setForm(emptyForm());
     setFormError(null);
     setFormOpen(true);
   };
@@ -135,7 +134,11 @@ export const ExpensesTab = ({
       description: item.description ?? '',
       supplier: item.supplier ?? '',
       date: inputDate(item.date),
-      amount: String(item.amount ?? ''),
+      itemKind: item.itemKind ?? 'SERVICE',
+      accountingAccountId: item.accountingAccountId ?? item.accountingAccount?.id ?? '',
+      quantity: String(item.quantity ?? 1),
+      unitPrice: String(item.unitPrice ?? item.amount ?? ''),
+      taxRate: String(item.taxRate ?? 0),
       frequency: item.frequency ?? '',
       projectId: item.projectId ?? '',
     });
@@ -154,7 +157,11 @@ export const ExpensesTab = ({
         description: form.description || null,
         supplier: form.supplier || null,
         date: form.date,
-        amount: Number(form.amount),
+        itemKind: form.itemKind,
+        accountingAccountId: form.accountingAccountId || null,
+        quantity: Number(form.quantity || 1),
+        unitPrice: Number(form.unitPrice || 0),
+        taxRate: Number(form.taxRate || 0),
         frequency: form.frequency || null,
         projectId: form.projectId || null,
       };
@@ -247,11 +254,12 @@ export const ExpensesTab = ({
             <thead>
               <tr>
                 <Th>Gasto</Th>
-                <Th>Categoría</Th>
-                <Th>Proveedor</Th>
-                <Th>Proyecto</Th>
-                <Th>Fecha</Th>
-                <Th>Frecuencia</Th>
+                <Th>Descripción</Th>
+                <Th>Etiqueta</Th>
+                <Th>Cuenta contable</Th>
+                <Th className="text-right">Cant.</Th>
+                <Th className="text-right">P. unitario</Th>
+                <Th className="text-right">Impuestos</Th>
                 <Th className="text-right">Monto</Th>
                 {canWrite ? <Th className="text-right">Acciones</Th> : null}
               </tr>
@@ -261,13 +269,31 @@ export const ExpensesTab = ({
                 <tr key={item.id} className="hover:bg-elevated/40">
                   <Td>
                     <div className="font-semibold text-ink">{item.name}</div>
-                    {item.description ? <div className="max-w-[260px] truncate text-xs text-muted">{item.description}</div> : null}
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      {item.category}
+                      {item.supplier ? ` · ${item.supplier}` : ''}
+                      {item.project?.name ? ` · ${item.project.name}` : ''}
+                    </div>
+                    <div className="text-[11px] text-muted">
+                      {dateOnly(item.date)}
+                      {item.frequency ? ` · ${item.frequency}` : ''}
+                    </div>
                   </Td>
-                  <Td>{item.category}</Td>
-                  <Td>{item.supplier ?? '—'}</Td>
-                  <Td>{item.project?.name ?? '—'}</Td>
-                  <Td>{dateOnly(item.date)}</Td>
-                  <Td>{item.frequency ?? '—'}</Td>
+                  <Td>
+                    <div className="max-w-[200px] whitespace-normal text-[13px]">{item.description || '—'}</div>
+                  </Td>
+                  <Td>{item.itemKind === 'GOOD' ? 'Bien' : 'Servicio'}</Td>
+                  <Td>
+                    {item.accountingAccount
+                      ? `${item.accountingAccount.code} · ${item.accountingAccount.name}`
+                      : '—'}
+                  </Td>
+                  <Td className="text-right">{item.quantity}</Td>
+                  <Td className="text-right">{money(item.unitPrice)}</Td>
+                  <Td className="text-right">
+                    {money(item.tax ?? 0)}
+                    <div className="text-[11px] text-muted">{item.taxRate ?? 0}%</div>
+                  </Td>
                   <Td className="text-right font-medium">{money(item.amount)}</Td>
                   {canWrite ? (
                     <Td className="text-right">
@@ -309,8 +335,30 @@ export const ExpensesTab = ({
               ))}
             </Select>
           </Field>
-          <Field label="Monto (Q)">
-            <Input type="number" min="0.01" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
+          <Field label="Etiqueta">
+            <Select value={form.itemKind} onChange={(e) => setForm({ ...form, itemKind: e.target.value })}>
+              <option value="SERVICE">Servicio</option>
+              <option value="GOOD">Bien</option>
+            </Select>
+          </Field>
+          <Field label="Cuenta contable">
+            <Select value={form.accountingAccountId} onChange={(e) => setForm({ ...form, accountingAccountId: e.target.value })}>
+              <option value="">Sin cuenta contable</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} · {a.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Cantidad">
+            <Input type="number" min="0.01" step="0.01" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />
+          </Field>
+          <Field label="Precio unitario (Q)">
+            <Input type="number" min="0" step="0.01" value={form.unitPrice} onChange={(e) => setForm({ ...form, unitPrice: e.target.value })} required />
+          </Field>
+          <Field label="Tasa de impuesto (%)">
+            <Input type="number" min="0" step="0.01" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: e.target.value })} />
           </Field>
           <Field label="Fecha">
             <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required />

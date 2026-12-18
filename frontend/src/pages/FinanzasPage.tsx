@@ -15,6 +15,7 @@ import { ProjectsFinanceTab } from './finanzas/ProjectsFinanceTab';
 import { ExpensesTab } from './finanzas/ExpensesTab';
 import { TaxesTab } from './finanzas/TaxesTab';
 import { ProfitabilityTab } from './finanzas/ProfitabilityTab';
+import { ReportsTab } from './finanzas/ReportsTab';
 
 type TabValue =
   | 'dashboard'
@@ -25,7 +26,8 @@ type TabValue =
   | 'operational'
   | 'administrative'
   | 'taxes'
-  | 'profitability';
+  | 'profitability'
+  | 'reports';
 
 const pathToTab = (pathname: string): TabValue => {
   if (pathname.startsWith('/finanzas/facturacion')) return 'invoices';
@@ -36,6 +38,7 @@ const pathToTab = (pathname: string): TabValue => {
   if (pathname.startsWith('/finanzas/administrativos')) return 'administrative';
   if (pathname.startsWith('/finanzas/impuestos')) return 'taxes';
   if (pathname.startsWith('/finanzas/rentabilidad')) return 'profitability';
+  if (pathname.startsWith('/finanzas/informes')) return 'reports';
   return 'dashboard';
 };
 
@@ -75,6 +78,10 @@ const SECTION_COPY: Record<TabValue, { title: string; description: string }> = {
   profitability: {
     title: 'Rentabilidad',
     description: 'Ingresos, costos, gastos, impuestos, utilidad y margen por mes, proyecto y cliente.',
+  },
+  reports: {
+    title: 'Informes financieros',
+    description: 'Estado de Situación Financiera, Estado de Resultados y Balance General.',
   },
 };
 
@@ -208,6 +215,7 @@ export const FinanzasPage = () => {
       ) : null}
       {tab === 'taxes' ? <TaxesTab from={from} to={to} /> : null}
       {tab === 'profitability' ? <ProfitabilityTab key={`p-${refreshKey}`} from={from} to={to} /> : null}
+      {tab === 'reports' ? <ReportsTab key={`r-${refreshKey}`} from={from} to={to} /> : null}
     </FinanceShell>
   );
 };

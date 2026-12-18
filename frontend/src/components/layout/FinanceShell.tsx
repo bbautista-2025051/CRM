@@ -21,6 +21,7 @@ const sectionTitle = (pathname: string): string => {
   if (pathname.startsWith('/finanzas/administrativos')) return 'Gastos administrativos';
   if (pathname.startsWith('/finanzas/impuestos')) return 'Impuestos';
   if (pathname.startsWith('/finanzas/rentabilidad')) return 'Rentabilidad';
+  if (pathname.startsWith('/finanzas/informes')) return 'Informes';
   return 'Dashboard financiero';
 };
 

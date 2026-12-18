@@ -34,6 +34,7 @@ export const dateRangeQuerySchema = z.object({
 });
 
 export const invoiceListQuerySchema = paginationQuerySchema.extend({
+  type: z.enum(['SALE', 'PURCHASE']).optional(),
   status: z.enum(['PENDING', 'PARTIAL', 'PAID', 'OVERDUE', 'VOID']).optional(),
   clientId: z.string().uuid().optional(),
   projectId: z.string().uuid().optional(),
@@ -42,8 +43,15 @@ export const invoiceListQuerySchema = paginationQuerySchema.extend({
   to: dateString.optional(),
 });
 
-export const invoiceBodySchema = z.object({
+const quantity = z
+  .union([z.number(), z.string()])
+  .transform((value) => Number(value))
+  .refine((value) => Number.isFinite(value) && value > 0, 'La cantidad debe ser mayor a 0')
+  .optional();
+
+const invoiceBaseSchema = z.object({
   number: optionalText(40),
+  type: z.enum(['SALE', 'PURCHASE']).default('SALE'),
   clientId: optionalUuid,
   companyId: optionalUuid,
   projectId: optionalUuid,
@@ -51,12 +59,23 @@ export const invoiceBodySchema = z.object({
   issueDate: dateString,
   dueDate: dateString,
   description: optionalText(4000),
-  subtotal: positiveMoney,
+  itemKind: z.enum(['GOOD', 'SERVICE']).default('SERVICE'),
+  accountingAccountId: optionalUuid,
+  quantity,
+  unitPrice: money.optional(),
+  subtotal: money.optional(),
   taxRate: money.optional().default(12),
   notes: optionalText(4000),
 });
 
-export const invoiceUpdateSchema = invoiceBodySchema.partial();
+export const invoiceBodySchema = invoiceBaseSchema.refine(
+  (value) =>
+    (value.quantity !== undefined && value.unitPrice !== undefined) ||
+    value.subtotal !== undefined,
+  { message: 'Indica cantidad y precio unitario, o un subtotal' },
+);
+
+export const invoiceUpdateSchema = invoiceBaseSchema.partial();
 
 export const paymentBodySchema = z.object({
   amount: positiveMoney,
@@ -103,19 +122,31 @@ export const expenseListQuerySchema = paginationQuerySchema.extend({
   to: dateString.optional(),
 });
 
-export const expenseBodySchema = z.object({
+const expenseBaseSchema = z.object({
   kind: z.enum(['OPERATIONAL', 'ADMINISTRATIVE']).default('OPERATIONAL'),
   name: z.string().trim().min(2).max(180),
   category: z.string().trim().min(1).max(80),
   description: optionalText(4000),
   supplier: optionalText(180),
   date: dateString,
-  amount: positiveMoney,
+  itemKind: z.enum(['GOOD', 'SERVICE']).default('SERVICE'),
+  accountingAccountId: optionalUuid,
+  quantity,
+  unitPrice: money.optional(),
+  taxRate: money.optional().default(0),
+  amount: money.optional(),
   frequency: optionalText(40),
   projectId: optionalUuid,
 });
 
-export const expenseUpdateSchema = expenseBodySchema.partial();
+export const expenseBodySchema = expenseBaseSchema.refine(
+  (value) =>
+    (value.quantity !== undefined && value.unitPrice !== undefined) ||
+    value.amount !== undefined,
+  { message: 'Indica cantidad y precio unitario, o un monto' },
+);
+
+export const expenseUpdateSchema = expenseBaseSchema.partial();
 
 export const taxListQuerySchema = paginationQuerySchema.extend({
   type: z.enum(['IVA', 'ISR', 'RETENTION', 'OTHER']).optional(),
@@ -139,6 +170,10 @@ export const taxBodySchema = z.object({
 export const taxUpdateSchema = taxBodySchema.partial();
 
 export const projectFinanceQuerySchema = dateRangeQuerySchema;
+
+export const reportQuerySchema = dateRangeQuerySchema.extend({
+  report: z.enum(['income-statement', 'balance-sheet', 'general-balance']).default('income-statement'),
+});
 
 export const partyQuerySchema = z
   .object({

@@ -1,5 +1,6 @@
 import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import {
+  BarChart3,
   Briefcase,
   Building2,
   CalendarDays,
@@ -92,6 +93,7 @@ const financeNavGroups: NavGroup[] = [
       { to: "/finanzas/administrativos", label: "Gastos administrativos", icon: Building2 },
       { to: "/finanzas/impuestos", label: "Impuestos", icon: Percent },
       { to: "/finanzas/rentabilidad", label: "Rentabilidad", icon: TrendingUp },
+      { to: "/finanzas/informes", label: "Informes", icon: BarChart3 },
     ],
   },
 ];

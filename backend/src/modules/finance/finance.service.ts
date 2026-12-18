@@ -146,6 +146,7 @@ const invoiceInclude = {
   company: { select: { id: true, name: true } },
   project: { select: { id: true, name: true } },
   sale: { select: { id: true, saleNumber: true } },
+  accountingAccount: { select: { id: true, code: true, name: true, type: true } },
   payments: {
     orderBy: { date: 'desc' as const },
     select: {
@@ -169,6 +170,8 @@ const mapInvoice = (invoice: any) => {
   const status = effectiveInvoiceStatus(invoice.status, invoice.total, paid, invoice.dueDate);
   return {
     ...invoice,
+    quantity: N(invoice.quantity),
+    unitPrice: N(invoice.unitPrice),
     subtotal: N(invoice.subtotal),
     taxRate: N(invoice.taxRate),
     tax: N(invoice.tax),
@@ -186,6 +189,7 @@ const mapInvoice = (invoice: any) => {
 
 const invoiceWhere = (query: any) => {
   const where: Prisma.InvoiceWhereInput = {};
+  if (query.type) where.type = query.type;
   if (query.search) {
     where.OR = [
       { number: { contains: query.search, mode: 'insensitive' } },
@@ -241,17 +245,18 @@ export const getInvoice = async (id: string) => {
   return mapInvoice(invoice);
 };
 
-const nextInvoiceNumber = async (issueDate: Date) => {
+const nextInvoiceNumber = async (issueDate: Date, type: 'SALE' | 'PURCHASE' = 'SALE') => {
   const year = issueDate.getUTCFullYear();
-  const count = await prisma.invoice.count();
+  const prefix = type === 'PURCHASE' ? 'C' : 'F';
+  const count = await prisma.invoice.count({ where: { type } });
   let candidate = count + 1;
   for (let i = 0; i < 50; i++) {
-    const number = `F-${year}-${String(candidate).padStart(5, '0')}`;
+    const number = `${prefix}-${year}-${String(candidate).padStart(5, '0')}`;
     const exists = await prisma.invoice.findUnique({ where: { number }, select: { id: true } });
     if (!exists) return number;
     candidate += 1;
   }
-  return `F-${year}-${Date.now()}`;
+  return `${prefix}-${year}-${Date.now()}`;
 };
 
 export const createInvoice = async (body: any, actorId: string) => {
@@ -260,7 +265,8 @@ export const createInvoice = async (body: any, actorId: string) => {
   if (dueDate.getTime() < issueDate.getTime()) {
     throw new BadRequestError('La fecha de vencimiento no puede ser anterior a la emisión');
   }
-  if (body.saleId) {
+  const type = body.type ?? 'SALE';
+  if (body.saleId && type === 'SALE') {
     const existing = await prisma.invoice.findUnique({
       where: { saleId: body.saleId },
       select: { id: true, number: true },
@@ -269,19 +275,27 @@ export const createInvoice = async (body: any, actorId: string) => {
       throw new ConflictError(`La venta ya tiene la factura ${existing.number} asociada`);
     }
   }
-  const subtotal = round2(D(body.subtotal));
+  const hasLine = body.quantity !== undefined && body.unitPrice !== undefined;
+  const quantity = hasLine ? round2(D(body.quantity)) : D(1);
+  const unitPrice = hasLine ? round2(D(body.unitPrice)) : round2(D(body.subtotal ?? 0));
+  const subtotal = hasLine ? round2(quantity.mul(unitPrice)) : round2(D(body.subtotal ?? 0));
   const taxRate = D(body.taxRate ?? 12);
   const tax = round2(subtotal.mul(taxRate).div(100));
   const total = round2(subtotal.plus(tax));
-  const number = body.number?.trim() || (await nextInvoiceNumber(issueDate));
+  const number = body.number?.trim() || (await nextInvoiceNumber(issueDate, type));
   try {
     const created = await prisma.invoice.create({
       data: {
         number,
+        type,
+        itemKind: body.itemKind ?? 'SERVICE',
+        accountingAccountId: body.accountingAccountId ?? null,
+        quantity,
+        unitPrice,
         clientId: body.clientId ?? null,
         companyId: body.companyId ?? null,
         projectId: body.projectId ?? null,
-        saleId: body.saleId ?? null,
+        saleId: type === 'SALE' ? body.saleId ?? null : null,
         issueDate,
         dueDate,
         description: body.description ?? null,
@@ -311,8 +325,18 @@ export const updateInvoice = async (id: string, body: any, actorId: string) => {
   const current = await prisma.invoice.findUnique({ where: { id } });
   if (!current) throw new NotFoundError('La factura no existe');
   if (current.status === 'VOID') throw new BadRequestError('No se puede editar una factura anulada');
-  const subtotal =
-    body.subtotal !== undefined ? round2(D(body.subtotal)) : D(current.subtotal);
+  const hasLine = body.quantity !== undefined || body.unitPrice !== undefined;
+  const quantity = body.quantity !== undefined ? D(body.quantity) : D(current.quantity);
+  let unitPrice = body.unitPrice !== undefined ? D(body.unitPrice) : D(current.unitPrice);
+  let subtotal: Prisma.Decimal;
+  if (hasLine) {
+    subtotal = round2(quantity.mul(unitPrice));
+  } else if (body.subtotal !== undefined) {
+    subtotal = round2(D(body.subtotal));
+    unitPrice = quantity.gt(0) ? round2(subtotal.div(quantity)) : subtotal;
+  } else {
+    subtotal = round2(quantity.mul(unitPrice));
+  }
   const taxRate = body.taxRate !== undefined ? D(body.taxRate) : D(current.taxRate);
   const tax = round2(subtotal.mul(taxRate).div(100));
   const total = round2(subtotal.plus(tax));
@@ -339,10 +363,21 @@ export const updateInvoice = async (id: string, body: any, actorId: string) => {
       where: { id },
       data: {
         ...(body.number !== undefined ? { number: body.number?.trim() || current.number } : {}),
+        ...(body.type !== undefined
+          ? { type: body.type, ...(body.type === 'PURCHASE' ? { saleId: null } : {}) }
+          : {}),
+        ...(body.itemKind !== undefined ? { itemKind: body.itemKind } : {}),
+        ...(body.accountingAccountId !== undefined
+          ? { accountingAccountId: body.accountingAccountId }
+          : {}),
+        quantity,
+        unitPrice,
         ...(body.clientId !== undefined ? { clientId: body.clientId } : {}),
         ...(body.companyId !== undefined ? { companyId: body.companyId } : {}),
         ...(body.projectId !== undefined ? { projectId: body.projectId } : {}),
-        ...(body.saleId !== undefined ? { saleId: body.saleId } : {}),
+        ...(body.saleId !== undefined && (body.type ?? current.type) === 'SALE'
+          ? { saleId: body.saleId }
+          : {}),
         issueDate,
         dueDate,
         ...(body.description !== undefined ? { description: body.description } : {}),
@@ -430,7 +465,7 @@ export const addInvoicePayment = async (invoiceId: string, body: any, actorId: s
 // ---------------------------------------------------------------------------
 
 export const listReceivables = async (query: any) => {
-  const where: Prisma.InvoiceWhereInput = { status: { not: 'VOID' } };
+  const where: Prisma.InvoiceWhereInput = { status: { not: 'VOID' }, type: 'SALE' };
   if (query.clientId) where.clientId = query.clientId;
   if (query.projectId) where.projectId = query.projectId;
   if (query.search) {
@@ -741,6 +776,7 @@ const projectFinanceMetrics = async (query: RangeInput) => {
       sales: { select: { id: true, amount: true, status: true } },
       invoices: {
         where: {
+          type: 'SALE',
           status: { not: 'VOID' },
           issueDate: { gte: range.start, lte: range.end },
         },
@@ -860,6 +896,7 @@ export const getProjectFinance = async (projectId: string, query: RangeInput) =>
     prisma.invoice.findMany({
       where: {
         projectId,
+        type: 'SALE',
         status: { not: 'VOID' },
         issueDate: { gte: range.start, lte: range.end },
       },
@@ -894,6 +931,7 @@ export const getProjectFinance = async (projectId: string, query: RangeInput) =>
 
 export const getPartyFinance = async (query: { clientId?: string; companyId?: string }) => {
   const invoiceWhere: Prisma.InvoiceWhereInput = {
+    type: 'SALE',
     status: { not: 'VOID' },
     ...(query.clientId ? { clientId: query.clientId } : {}),
     ...(query.companyId ? { companyId: query.companyId } : {}),
@@ -957,6 +995,10 @@ const expenseWhere = (query: any) => {
 
 const mapExpense = (expense: any) => ({
   ...expense,
+  quantity: N(expense.quantity),
+  unitPrice: N(expense.unitPrice),
+  taxRate: N(expense.taxRate),
+  tax: N(expense.tax),
   amount: N(expense.amount),
 });
 
@@ -966,7 +1008,10 @@ export const listExpenses = async (query: any) => {
   const [rows, total, aggregate] = await Promise.all([
     prisma.expense.findMany({
       where,
-      include: { project: { select: { id: true, name: true } } },
+      include: {
+        project: { select: { id: true, name: true } },
+        accountingAccount: { select: { id: true, code: true, name: true, type: true } },
+      },
       orderBy: { date: 'desc' },
       skip,
       take,
@@ -989,6 +1034,12 @@ export const createExpense = async (body: any, actorId: string) => {
     });
     if (!project) throw new NotFoundError('El proyecto no existe');
   }
+  const hasLine = body.quantity !== undefined && body.unitPrice !== undefined;
+  const quantity = hasLine ? round2(D(body.quantity)) : D(1);
+  const unitPrice = hasLine ? round2(D(body.unitPrice)) : round2(D(body.amount ?? 0));
+  const taxRate = D(body.taxRate ?? 0);
+  const tax = round2(quantity.mul(unitPrice).mul(taxRate).div(100));
+  const amount = hasLine ? round2(quantity.mul(unitPrice).plus(tax)) : round2(D(body.amount ?? 0));
   const created = await prisma.expense.create({
     data: {
       kind: body.kind,
@@ -997,7 +1048,13 @@ export const createExpense = async (body: any, actorId: string) => {
       description: body.description ?? null,
       supplier: body.supplier ?? null,
       date: toDate(body.date)!,
-      amount: round2(D(body.amount)),
+      itemKind: body.itemKind ?? 'SERVICE',
+      accountingAccountId: body.accountingAccountId ?? null,
+      quantity,
+      unitPrice,
+      taxRate,
+      tax,
+      amount,
       frequency: body.frequency ?? null,
       projectId: body.projectId ?? null,
       createdById: actorId,
@@ -1009,6 +1066,19 @@ export const createExpense = async (body: any, actorId: string) => {
 export const updateExpense = async (id: string, body: any) => {
   const current = await prisma.expense.findUnique({ where: { id } });
   if (!current) throw new NotFoundError('El gasto no existe');
+  const hasLine = body.quantity !== undefined || body.unitPrice !== undefined;
+  const quantity = body.quantity !== undefined ? D(body.quantity) : D(current.quantity);
+  let unitPrice = body.unitPrice !== undefined ? D(body.unitPrice) : D(current.unitPrice);
+  const taxRate = body.taxRate !== undefined ? D(body.taxRate) : D(current.taxRate);
+  let amount = D(current.amount);
+  let tax = D(current.tax);
+  if (hasLine) {
+    tax = round2(quantity.mul(unitPrice).mul(taxRate).div(100));
+    amount = round2(quantity.mul(unitPrice).plus(tax));
+  } else if (body.amount !== undefined) {
+    amount = round2(D(body.amount));
+    unitPrice = quantity.gt(0) ? round2(amount.div(quantity)) : amount;
+  }
   const updated = await prisma.expense.update({
     where: { id },
     data: {
@@ -1018,7 +1088,15 @@ export const updateExpense = async (id: string, body: any) => {
       ...(body.description !== undefined ? { description: body.description } : {}),
       ...(body.supplier !== undefined ? { supplier: body.supplier } : {}),
       ...(body.date !== undefined ? { date: toDate(body.date)! } : {}),
-      ...(body.amount !== undefined ? { amount: round2(D(body.amount)) } : {}),
+      ...(body.itemKind !== undefined ? { itemKind: body.itemKind } : {}),
+      ...(body.accountingAccountId !== undefined
+        ? { accountingAccountId: body.accountingAccountId }
+        : {}),
+      quantity,
+      unitPrice,
+      taxRate,
+      tax,
+      amount,
       ...(body.frequency !== undefined ? { frequency: body.frequency } : {}),
       ...(body.projectId !== undefined ? { projectId: body.projectId } : {}),
     },
@@ -1232,6 +1310,7 @@ export const getFinanceDashboard = async (query: RangeInput) => {
     await Promise.all([
       prisma.invoice.findMany({
         where: {
+          type: 'SALE',
           status: { not: 'VOID' },
           issueDate: { gte: range.start, lte: range.end },
         },
@@ -1239,7 +1318,7 @@ export const getFinanceDashboard = async (query: RangeInput) => {
       prisma.invoicePayment.findMany({
         where: {
           date: { gte: range.start, lte: range.end },
-          invoice: { status: { not: 'VOID' } },
+          invoice: { status: { not: 'VOID' }, type: 'SALE' },
         },
       }),
       prisma.projectCost.findMany({
@@ -1255,7 +1334,7 @@ export const getFinanceDashboard = async (query: RangeInput) => {
         },
       }),
       prisma.invoice.findMany({
-        where: { status: { not: 'VOID' } },
+        where: { type: 'SALE', status: { not: 'VOID' } },
         include: { payments: { select: { amount: true } } },
       }),
       prisma.payable.findMany({
@@ -1362,6 +1441,7 @@ export const getProfitability = async (query: RangeInput) => {
   const [invoices, costs, expenses, taxes, projectList] = await Promise.all([
     prisma.invoice.findMany({
       where: {
+        type: 'SALE',
         status: { not: 'VOID' },
         issueDate: { gte: range.start, lte: range.end },
       },
@@ -1511,5 +1591,157 @@ export const getProfitability = async (query: RangeInput) => {
     monthly,
     byProject,
     byClient,
+  };
+};
+
+// ---------------------------------------------------------------------------
+// Catálogo de cuentas e informes financieros
+// ---------------------------------------------------------------------------
+
+export const listAccountingAccounts = async () =>
+  prisma.accountingAccount.findMany({
+    where: { isActive: true },
+    orderBy: { code: 'asc' },
+    select: { id: true, code: true, name: true, type: true },
+  });
+
+const sumBy = <T>(rows: T[], value: (row: T) => number) =>
+  rows.reduce((total, row) => total + value(row), 0);
+const roundNum = (value: number) => round2(D(value)).toNumber();
+
+const groupAccountLines = <T extends { accountingAccount?: { code: string; name: string } | null }>(
+  rows: T[],
+  value: (row: T) => number,
+) => {
+  const map = new Map<string, { code: string; name: string; amount: number }>();
+  for (const row of rows) {
+    const account = row.accountingAccount ?? { code: '—', name: 'Sin cuenta contable' };
+    const key = `${account.code}|${account.name}`;
+    const entry = map.get(key) ?? { code: account.code, name: account.name, amount: 0 };
+    entry.amount += value(row);
+    map.set(key, entry);
+  }
+  return Array.from(map.values())
+    .map((line) => ({ ...line, amount: roundNum(line.amount) }))
+    .sort((a, b) => a.code.localeCompare(b.code));
+};
+
+export const getFinancialReports = async (query: RangeInput & { report?: string }) => {
+  const range = resolveRange(query);
+  const asOf = endDate(range.to)!;
+  const amountOf = (row: { quantity: Prisma.Decimal; unitPrice: Prisma.Decimal }) =>
+    N(row.quantity) * N(row.unitPrice);
+
+  const [sales, purchases, expenses, payables, taxes, salesPayments, purchasePayments, spendAll] =
+    await Promise.all([
+      prisma.invoice.findMany({
+        where: { type: 'SALE', status: { not: 'VOID' }, issueDate: { gte: range.start, lte: range.end } },
+        include: { accountingAccount: { select: { code: true, name: true } } },
+      }),
+      prisma.invoice.findMany({
+        where: { type: 'PURCHASE', status: { not: 'VOID' }, issueDate: { gte: range.start, lte: range.end } },
+        include: { accountingAccount: { select: { code: true, name: true } } },
+      }),
+      prisma.expense.findMany({
+        where: { date: { gte: range.start, lte: range.end } },
+        include: { accountingAccount: { select: { code: true, name: true } } },
+      }),
+      prisma.payable.findMany({
+        where: { status: { not: 'VOID' }, registeredAt: { lte: asOf } },
+        include: { payments: { select: { amount: true } } },
+      }),
+      prisma.taxRecord.findMany({
+        where: { status: { in: ['PENDING', 'OVERDUE'] }, dueDate: { lte: asOf } },
+      }),
+      prisma.invoicePayment.findMany({
+        where: { date: { lte: asOf }, invoice: { type: 'SALE', status: { not: 'VOID' } } },
+      }),
+      prisma.invoicePayment.findMany({
+        where: { date: { lte: asOf }, invoice: { type: 'PURCHASE', status: { not: 'VOID' } } },
+      }),
+      prisma.expense.findMany({ where: { date: { lte: asOf } } }),
+    ]);
+
+  const salesAll = await prisma.invoice.findMany({
+    where: { type: 'SALE', status: { not: 'VOID' }, issueDate: { lte: asOf } },
+    include: { payments: { select: { amount: true } } },
+  });
+  const purchasesAll = await prisma.invoice.findMany({
+    where: { type: 'PURCHASE', status: { not: 'VOID' }, issueDate: { lte: asOf } },
+    include: { payments: { select: { amount: true } } },
+  });
+
+  const revenue = sumBy(sales, (row) => amountOf(row as any));
+  const salesTax = sumBy(sales, (row) => N(row.tax));
+  const costOfSales = sumBy(purchases, (row) => amountOf(row as any));
+  const purchaseTax = sumBy(purchases, (row) => N(row.tax));
+  const expenseBase = sumBy(expenses, (row) => amountOf(row as any));
+  const expenseTax = sumBy(expenses, (row) => N(row.tax));
+  const taxExpense = sumBy(taxes, (row) => N(row.amount));
+  const grossProfit = revenue - costOfSales;
+  const operatingProfit = grossProfit - expenseBase;
+  const netIncome = operatingProfit - taxExpense;
+
+  const receivableBalance = sumBy(salesAll, (row) => {
+    const paid = row.payments.reduce((sum, payment) => sum + N(payment.amount), 0);
+    return Math.max(0, N(row.total) - paid);
+  });
+  const purchasePayable = sumBy(purchasesAll, (row) => {
+    const paid = row.payments.reduce((sum, payment) => sum + N(payment.amount), 0);
+    return Math.max(0, N(row.total) - paid);
+  });
+  const manualPayable = sumBy(payables, (row) => {
+    const paid = row.payments.reduce((sum, payment) => sum + N(payment.amount), 0);
+    return Math.max(0, N(row.total) - paid);
+  });
+  const cashIn = sumBy(salesPayments, (row) => N(row.amount));
+  const cashOutPurchases = sumBy(purchasePayments, (row) => N(row.amount));
+  const cashOutExpenses = sumBy(spendAll, (row) => N(row.amount));
+  const cash = cashIn - cashOutPurchases - cashOutExpenses;
+  const taxesPayable = sumBy(taxes, (row) => N(row.amount));
+  const totalAssets = cash + receivableBalance;
+  const totalLiabilities = purchasePayable + manualPayable + taxesPayable;
+  const equity = totalAssets - totalLiabilities;
+
+  const incomeStatement = {
+    revenue: roundNum(revenue),
+    costOfSales: roundNum(costOfSales),
+    grossProfit: roundNum(grossProfit),
+    operatingExpenses: roundNum(expenseBase),
+    operatingProfit: roundNum(operatingProfit),
+    taxes: roundNum(taxExpense),
+    netIncome: roundNum(netIncome),
+    salesTax: roundNum(salesTax),
+    purchaseTax: roundNum(purchaseTax),
+    expenseTax: roundNum(expenseTax),
+    revenueLines: groupAccountLines(sales, (row) => amountOf(row as any)),
+    expenseLines: groupAccountLines(expenses, (row) => amountOf(row as any)),
+    costLines: groupAccountLines(purchases, (row) => amountOf(row as any)),
+  };
+
+  const balanceSheet = {
+    asOf: range.to,
+    assets: [
+      { code: '1101', name: 'Caja y bancos', amount: roundNum(cash) },
+      { code: '1102', name: 'Cuentas por cobrar', amount: roundNum(receivableBalance) },
+    ],
+    liabilities: [
+      { code: '2101', name: 'Cuentas por pagar', amount: roundNum(purchasePayable + manualPayable) },
+      { code: '2201', name: 'Impuestos por pagar', amount: roundNum(taxesPayable) },
+    ],
+    equity: [
+      { code: '3201', name: 'Resultados acumulados', amount: roundNum(equity) },
+    ],
+    totalAssets: roundNum(totalAssets),
+    totalLiabilities: roundNum(totalLiabilities),
+    totalEquity: roundNum(equity),
+    totalLiabilitiesAndEquity: roundNum(totalLiabilities + equity),
+  };
+
+  return {
+    range: { from: range.from, to: range.to },
+    report: query.report ?? 'income-statement',
+    incomeStatement,
+    balanceSheet,
   };
 };

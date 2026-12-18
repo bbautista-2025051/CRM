@@ -7,6 +7,16 @@ export const dashboard = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json({ data });
 });
 
+export const listAccountingAccounts = asyncHandler(async (_req: Request, res: Response) => {
+  const data = await service.listAccountingAccounts();
+  res.status(200).json({ data });
+});
+
+export const reports = asyncHandler(async (req: Request, res: Response) => {
+  const data = await service.getFinancialReports(req.validated.query as any);
+  res.status(200).json({ data });
+});
+
 export const partyFinance = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json({ data: await service.getPartyFinance(req.validated.query) });
 });

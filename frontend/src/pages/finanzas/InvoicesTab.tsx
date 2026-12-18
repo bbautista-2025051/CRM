@@ -23,7 +23,10 @@ const emptyForm = () => ({
   issueDate: todayISO(),
   dueDate: todayISO(),
   description: '',
-  subtotal: '',
+  itemKind: 'SERVICE',
+  accountingAccountId: '',
+  quantity: '1',
+  unitPrice: '',
   taxRate: '12',
   notes: '',
 });
@@ -48,10 +51,12 @@ export const InvoicesTab = ({
   const [error, setError] = useState<unknown>(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [invoiceType, setInvoiceType] = useState<'SALE' | 'PURCHASE'>('SALE');
 
   const [clients, setClients] = useState<any[]>([]);
   const [companies, setCompanies] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
+  const [accounts, setAccounts] = useState<any[]>([]);
   const [sales, setSales] = useState<any[]>([]);
   const [invoicedSaleIds, setInvoicedSaleIds] = useState<Set<string>>(new Set());
   const [searchParams] = useSearchParams();
@@ -72,7 +77,14 @@ export const InvoicesTab = ({
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    const params = { from, to, search: search || undefined, status: status || undefined, pageSize: 100 };
+    const params = {
+      type: mode === 'receivables' ? 'SALE' : invoiceType,
+      from,
+      to,
+      search: search || undefined,
+      status: status || undefined,
+      pageSize: 100,
+    };
     const request = mode === 'receivables' ? financeApi.receivables(params) : financeApi.invoices(params);
     request
       .then((res) => {
@@ -81,7 +93,7 @@ export const InvoicesTab = ({
       })
       .catch(setError)
       .finally(() => setLoading(false));
-  }, [from, to, search, status, mode]);
+  }, [from, to, search, status, mode, invoiceType]);
 
   useEffect(() => {
     const timer = setTimeout(load, 200);
@@ -98,7 +110,11 @@ export const InvoicesTab = ({
       .then((res) => setSales(res.data ?? []))
       .catch(() => undefined);
     financeApi
-      .invoices({ pageSize: 100 })
+      .accounts()
+      .then((res) => setAccounts(res.data ?? []))
+      .catch(() => undefined);
+    financeApi
+      .invoices({ pageSize: 100, type: 'SALE' })
       .then((res) => {
         const ids = new Set<string>(
           (res.data ?? []).map((invoice: any) => invoice.saleId).filter(Boolean),
@@ -116,7 +132,8 @@ export const InvoicesTab = ({
       clientId: sale.client?.id ?? '',
       companyId: sale.company?.id ?? '',
       projectId: sale.project?.id ?? '',
-      subtotal: current.subtotal || String(Number(sale.amount ?? 0).toFixed(2)),
+      quantity: current.quantity || '1',
+      unitPrice: current.unitPrice || String(Number(sale.amount ?? 0).toFixed(2)),
       description:
         current.description ||
         [sale.saleNumber, sale.opportunity?.name].filter(Boolean).join(' · '),
@@ -151,7 +168,8 @@ export const InvoicesTab = ({
           clientId: sale.client?.id ?? '',
           companyId: sale.company?.id ?? '',
           projectId: sale.project?.id ?? '',
-          subtotal: String(Number(sale.amount ?? 0).toFixed(2)),
+          quantity: '1',
+          unitPrice: String(Number(sale.amount ?? 0).toFixed(2)),
           description: [sale.saleNumber, sale.opportunity?.name].filter(Boolean).join(' · '),
         });
         setSales((current) =>
@@ -180,7 +198,10 @@ export const InvoicesTab = ({
       issueDate: inputDate(invoice.issueDate),
       dueDate: inputDate(invoice.dueDate),
       description: invoice.description ?? '',
-      subtotal: String(invoice.subtotal ?? ''),
+      itemKind: invoice.itemKind ?? 'SERVICE',
+      accountingAccountId: invoice.accountingAccountId ?? invoice.accountingAccount?.id ?? '',
+      quantity: String(invoice.quantity ?? 1),
+      unitPrice: String(invoice.unitPrice ?? invoice.subtotal ?? ''),
       taxRate: String(invoice.taxRate ?? 0),
       notes: invoice.notes ?? '',
     });
@@ -194,14 +215,18 @@ export const InvoicesTab = ({
     try {
       const payload: Record<string, unknown> = {
         number: form.number.trim() || undefined,
-        saleId: form.saleId || null,
+        type: editing?.type ?? invoiceType,
+        saleId: (editing?.type ?? invoiceType) === 'SALE' ? form.saleId || null : null,
         clientId: form.clientId || null,
         companyId: form.companyId || null,
         projectId: form.projectId || null,
         issueDate: form.issueDate,
         dueDate: form.dueDate,
         description: form.description || null,
-        subtotal: Number(form.subtotal),
+        itemKind: form.itemKind,
+        accountingAccountId: form.accountingAccountId || null,
+        quantity: Number(form.quantity || 1),
+        unitPrice: Number(form.unitPrice || 0),
         taxRate: Number(form.taxRate || 0),
         notes: form.notes || null,
       };
@@ -278,21 +303,52 @@ export const InvoicesTab = ({
 
       <Card>
         <CardHeader
-          title={mode === 'receivables' ? 'Cuentas por cobrar' : 'Facturación'}
+          title={
+            mode === 'receivables'
+              ? 'Cuentas por cobrar'
+              : invoiceType === 'PURCHASE'
+                ? 'Facturas de compras'
+                : 'Facturas de ventas'
+          }
           description={
             mode === 'receivables'
-              ? 'Facturas con saldo pendiente del rango seleccionado'
-              : 'Facturas emitidas, pagos aplicados y saldos'
+              ? 'Facturas de ventas con saldo pendiente del rango seleccionado'
+              : invoiceType === 'PURCHASE'
+                ? 'Compras registradas que representan cuentas por pagar'
+                : 'Facturas de ventas registradas como cuentas por cobrar'
           }
           action={
             mode === 'invoices' && canWrite ? (
               <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={openCreate}>
-                Nueva factura
+                {invoiceType === 'PURCHASE' ? 'Nueva factura de compra' : 'Nueva factura de venta'}
               </Button>
             ) : null
           }
         />
         <CardBody className="space-y-3 p-4">
+          {mode === 'invoices' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant={invoiceType === 'SALE' ? 'primary' : 'secondary'}
+                onClick={() => setInvoiceType('SALE')}
+              >
+                Ventas
+              </Button>
+              <Button
+                size="sm"
+                variant={invoiceType === 'PURCHASE' ? 'primary' : 'secondary'}
+                onClick={() => setInvoiceType('PURCHASE')}
+              >
+                Compras
+              </Button>
+              <span className="text-xs text-muted">
+                {invoiceType === 'SALE'
+                  ? 'Las facturas de ventas se reflejan en Cuentas por cobrar.'
+                  : 'Las facturas de compras se reflejan como cuentas por pagar en los informes.'}
+              </span>
+            </div>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <FilterField label="Buscar" htmlFor="invoices-filter-search" className="sm:col-span-2">
               <Input
@@ -341,10 +397,12 @@ export const InvoicesTab = ({
             <thead>
               <tr>
                 <Th>Factura</Th>
-                <Th>Cliente / Empresa</Th>
-                <Th>Proyecto</Th>
-                <Th>Emisión</Th>
-                <Th>Vence</Th>
+                <Th>Descripción</Th>
+                <Th>Etiqueta</Th>
+                <Th>Cuenta contable</Th>
+                <Th className="text-right">Cant.</Th>
+                <Th className="text-right">P. unitario</Th>
+                <Th className="text-right">Impuestos</Th>
                 <Th className="text-right">Total</Th>
                 <Th className="text-right">Pagado</Th>
                 <Th className="text-right">Saldo</Th>
@@ -357,45 +415,62 @@ export const InvoicesTab = ({
                 <tr key={invoice.id} className="hover:bg-elevated/40">
                   <Td>
                     <div className="font-semibold text-ink">{invoice.number}</div>
-                    {invoice.sale ? (
-                      <Link
-                        to={`/negocio/venta/${invoice.sale.id}`}
-                        className="text-xs font-medium text-brand-strong hover:underline dark:text-brand"
-                      >
-                        Venta {invoice.sale.saleNumber}
-                      </Link>
-                    ) : invoice.description ? (
-                      <div className="max-w-[220px] truncate text-xs text-muted">{invoice.description}</div>
-                    ) : null}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted">
+                      {invoice.client ? (
+                        <Link
+                          to={`/clients/${invoice.client.id}`}
+                          className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                        >
+                          {invoice.client.firstName} {invoice.client.lastName}
+                        </Link>
+                      ) : invoice.company ? (
+                        <Link
+                          to={`/companies/${invoice.company.id}`}
+                          className="hover:text-brand-strong hover:underline dark:hover:text-brand"
+                        >
+                          {invoice.company.name}
+                        </Link>
+                      ) : (
+                        'Sin proveedor/cliente'
+                      )}
+                      {invoice.sale ? (
+                        <>
+                          {' · '}
+                          <Link
+                            to={`/negocio/venta/${invoice.sale.id}`}
+                            className="font-medium text-brand-strong hover:underline dark:text-brand"
+                          >
+                            Venta {invoice.sale.saleNumber}
+                          </Link>
+                        </>
+                      ) : null}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      Emisión {dateOnly(invoice.issueDate)} · Vence {dateOnly(invoice.dueDate)}
+                      {invoice.project?.name ? ` · ${invoice.project.name}` : ''}
+                      {invoice.daysOverdue > 0 ? (
+                        <span className="text-rose-600 dark:text-rose-400">
+                          {' '}· {invoice.daysOverdue} día(s) vencida
+                        </span>
+                      ) : null}
+                    </div>
                   </Td>
                   <Td>
-                    {invoice.client ? (
-                      <Link
-                        to={`/clients/${invoice.client.id}`}
-                        className="hover:text-brand-strong hover:underline dark:hover:text-brand"
-                      >
-                        {invoice.client.firstName} {invoice.client.lastName}
-                      </Link>
-                    ) : invoice.company ? (
-                      <Link
-                        to={`/companies/${invoice.company.id}`}
-                        className="hover:text-brand-strong hover:underline dark:hover:text-brand"
-                      >
-                        {invoice.company.name}
-                      </Link>
-                    ) : (
-                      '—'
-                    )}
+                    <div className="max-w-[220px] whitespace-normal text-[13px]">
+                      {invoice.description || '—'}
+                    </div>
                   </Td>
-                  <Td>{invoice.project?.name ?? '—'}</Td>
-                  <Td>{dateOnly(invoice.issueDate)}</Td>
+                  <Td>{invoice.itemKind === 'GOOD' ? 'Bien' : 'Servicio'}</Td>
                   <Td>
-                    <div>{dateOnly(invoice.dueDate)}</div>
-                    {invoice.daysOverdue > 0 ? (
-                      <div className="text-xs text-rose-600 dark:text-rose-400">
-                        {invoice.daysOverdue} día(s) vencida
-                      </div>
-                    ) : null}
+                    {invoice.accountingAccount
+                      ? `${invoice.accountingAccount.code} · ${invoice.accountingAccount.name}`
+                      : '—'}
+                  </Td>
+                  <Td className="text-right">{invoice.quantity}</Td>
+                  <Td className="text-right">{money(invoice.unitPrice)}</Td>
+                  <Td className="text-right">
+                    {money(invoice.tax)}
+                    <div className="text-[11px] text-muted">{invoice.taxRate}%</div>
                   </Td>
                   <Td className="text-right font-medium">{money(invoice.total)}</Td>
                   <Td className="text-right text-emerald-600 dark:text-emerald-400">{money(invoice.paid)}</Td>
@@ -449,75 +524,107 @@ export const InvoicesTab = ({
           <Field label="Número (opcional, se genera automáticamente)">
             <Input value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value })} placeholder="F-2026-00001" />
           </Field>
-          <Field label="Venta vinculada (opcional)" className="sm:col-span-2">
-            <Select value={form.saleId} onChange={(e) => chooseSale(e.target.value)}>
-              <option value="">Sin venta vinculada</option>
-              {sales.map((sale) => {
-                const alreadyInvoiced = invoicedSaleIds.has(sale.id) && sale.id !== form.saleId;
-                return (
-                  <option key={sale.id} value={sale.id} disabled={alreadyInvoiced}>
-                    {sale.saleNumber} · {money(sale.amount)}
-                    {alreadyInvoiced ? ' · ya facturada' : ''}
-                  </option>
-                );
-              })}
-            </Select>
-            <p className="mt-1 text-xs text-muted">
-              Al elegir una venta se completan cliente, empresa, proyecto y monto.
-            </p>
-          </Field>
-          <Field label="Cliente">
-            <Select value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
-              <option value="">Sin cliente</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.firstName} {c.lastName}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Empresa">
-            <Select value={form.companyId} onChange={(e) => setForm({ ...form, companyId: e.target.value })}>
-              <option value="">Sin empresa</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Proyecto">
-            <Select value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
-              <option value="">Sin proyecto</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Fecha de emisión">
-            <Input type="date" value={form.issueDate} onChange={(e) => setForm({ ...form, issueDate: e.target.value })} required />
-          </Field>
-          <Field label="Fecha de vencimiento">
-            <Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} required />
-          </Field>
-          <Field label="Subtotal (Q)">
-            <Input type="number" min="0" step="0.01" value={form.subtotal} onChange={(e) => setForm({ ...form, subtotal: e.target.value })} required />
-          </Field>
-          <Field label="Tasa de impuesto (%)">
-            <Input type="number" min="0" step="0.01" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: e.target.value })} />
-          </Field>
-          <Field label="Descripción" className="sm:col-span-2">
-            <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} />
-          </Field>
-          <Field label="Notas" className="sm:col-span-2">
-            <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} />
-          </Field>
+          {(() => {
+            const formType = editing?.type ?? invoiceType;
+            return (
+              <>
+                {formType === 'SALE' ? (
+                  <Field label="Venta vinculada (opcional)" className="sm:col-span-2">
+                    <Select value={form.saleId} onChange={(e) => chooseSale(e.target.value)}>
+                      <option value="">Sin venta vinculada</option>
+                      {sales.map((sale) => {
+                        const alreadyInvoiced = invoicedSaleIds.has(sale.id) && sale.id !== form.saleId;
+                        return (
+                          <option key={sale.id} value={sale.id} disabled={alreadyInvoiced}>
+                            {sale.saleNumber} · {money(sale.amount)}
+                            {alreadyInvoiced ? ' · ya facturada' : ''}
+                          </option>
+                        );
+                      })}
+                    </Select>
+                    <p className="mt-1 text-xs text-muted">
+                      Al elegir una venta se completan cliente, empresa, proyecto y monto.
+                    </p>
+                  </Field>
+                ) : null}
+                <Field label="Cliente">
+                  <Select value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
+                    <option value="">Sin cliente</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.firstName} {c.lastName}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Empresa">
+                  <Select value={form.companyId} onChange={(e) => setForm({ ...form, companyId: e.target.value })}>
+                    <option value="">Sin empresa</option>
+                    {companies.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Proyecto">
+                  <Select value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
+                    <option value="">Sin proyecto</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Fecha de emisión">
+                  <Input type="date" value={form.issueDate} onChange={(e) => setForm({ ...form, issueDate: e.target.value })} required />
+                </Field>
+                <Field label="Fecha de vencimiento">
+                  <Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} required />
+                </Field>
+                <Field label="Etiqueta">
+                  <Select value={form.itemKind} onChange={(e) => setForm({ ...form, itemKind: e.target.value })}>
+                    <option value="SERVICE">Servicio</option>
+                    <option value="GOOD">Bien</option>
+                  </Select>
+                </Field>
+                <Field label="Cuenta contable">
+                  <Select value={form.accountingAccountId} onChange={(e) => setForm({ ...form, accountingAccountId: e.target.value })}>
+                    <option value="">Sin cuenta contable</option>
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.code} · {a.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Cantidad">
+                  <Input type="number" min="0.01" step="0.01" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />
+                </Field>
+                <Field label="Precio unitario (Q)">
+                  <Input type="number" min="0" step="0.01" value={form.unitPrice} onChange={(e) => setForm({ ...form, unitPrice: e.target.value })} required />
+                </Field>
+                <Field label="Tasa de impuesto (%)">
+                  <Input type="number" min="0" step="0.01" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: e.target.value })} />
+                </Field>
+                <Field label="Descripción" className="sm:col-span-2">
+                  <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} />
+                </Field>
+                <Field label="Notas" className="sm:col-span-2">
+                  <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} />
+                </Field>
+              </>
+            );
+          })()}
         </div>
         <p className="text-xs text-muted">
-          Total estimado: {formatMoney(Number(form.subtotal || 0) * (1 + Number(form.taxRate || 0) / 100), 'GTQ')}. El
-          impuesto se calcula automáticamente en el servidor.
+          Subtotal: {formatMoney(Number(form.quantity || 0) * Number(form.unitPrice || 0), 'GTQ')} · Total estimado:{' '}
+          {formatMoney(
+            Number(form.quantity || 0) * Number(form.unitPrice || 0) * (1 + Number(form.taxRate || 0) / 100),
+            'GTQ',
+          )}
+          . El impuesto se calcula automáticamente en el servidor.
         </p>
       </FormModal>
 

@@ -607,6 +607,39 @@ enum InvoiceStatus {
   VOID
 }
 
+enum InvoiceType {
+  SALE
+  PURCHASE
+}
+
+enum ItemKind {
+  GOOD
+  SERVICE
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+model AccountingAccount {
+  id        String      @id @default(uuid()) @db.Uuid
+  code      String      @unique @db.VarChar(20)
+  name      String      @db.VarChar(160)
+  type      AccountType
+  isActive  Boolean     @default(true) @map("is_active")
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  invoices Invoice[] @relation("InvoiceAccount")
+  expenses Expense[] @relation("ExpenseAccount")
+
+  @@index([type])
+  @@map("accounting_accounts")
+}
+
 enum PayableStatus {
   PENDING
   PARTIAL
@@ -644,6 +677,11 @@ model Invoice {
   issueDate   DateTime      @map("issue_date") @db.Date
   dueDate     DateTime      @map("due_date") @db.Date
   description String?       @db.Text
+  type        InvoiceType   @default(SALE)
+  itemKind    ItemKind      @default(SERVICE) @map("item_kind")
+  accountingAccountId String? @map("accounting_account_id") @db.Uuid
+  quantity    Decimal       @default(1) @db.Decimal(12, 2)
+  unitPrice   Decimal       @default(0) @map("unit_price") @db.Decimal(14, 2)
   subtotal    Decimal       @db.Decimal(14, 2)
   taxRate     Decimal       @default(12) @map("tax_rate") @db.Decimal(5, 2)
   tax         Decimal       @db.Decimal(14, 2)
@@ -658,6 +696,7 @@ model Invoice {
   company  Company?         @relation(fields: [companyId], references: [id], onDelete: SetNull)
   project  Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
   sale     Sale?            @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  accountingAccount AccountingAccount? @relation("InvoiceAccount", fields: [accountingAccountId], references: [id], onDelete: SetNull)
   payments InvoicePayment[]
 
   @@index([status])
@@ -753,6 +792,12 @@ model Expense {
   description String?     @db.Text
   supplier    String?     @db.VarChar(180)
   date        DateTime    @db.Date
+  itemKind    ItemKind    @default(SERVICE) @map("item_kind")
+  accountingAccountId String? @map("accounting_account_id") @db.Uuid
+  quantity    Decimal     @default(1) @db.Decimal(12, 2)
+  unitPrice   Decimal     @default(0) @map("unit_price") @db.Decimal(14, 2)
+  taxRate     Decimal     @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  tax         Decimal     @default(0) @db.Decimal(14, 2)
   amount      Decimal     @db.Decimal(14, 2)
   frequency   String?     @db.VarChar(40)
   projectId   String?     @map("project_id") @db.Uuid
@@ -761,6 +806,7 @@ model Expense {
   updatedAt   DateTime    @updatedAt @map("updated_at")
 
   project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  accountingAccount AccountingAccount? @relation("ExpenseAccount", fields: [accountingAccountId], references: [id], onDelete: SetNull)
 
   @@index([kind])
   @@index([date])
